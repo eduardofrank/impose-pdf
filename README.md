@@ -902,12 +902,13 @@ are at startup.
 policies naming `OUT=/srv/rip/in` are two folders writing one directory, and
 any filename that arrives in both is one press file there. Sequentially impose
 refuses it — the press file is already at that name, exit `4`, and the artwork
-lands in `failed/` with the sentence. Concurrently it cannot: both runs look at
-a directory where the name is still free, and `impose/destination.py` says so
-in as many words — the rename is atomic and nothing reserves the name. Measured
-on two runs with one `-o`: both exit `0`, one press file, the other run's
-sheets gone and nothing said about it. So each script claims the directories it
-writes into, `OUT` and `PROOF`, with a `.impose-writer.lock` carrying its pid
+lands in `failed/` with the sentence. Concurrently, both runs look at a
+directory where the name is still free, and the press file is published with a
+hard link, which fails rather than replace: the second run to finish is exit
+`4` too. (Before it, two runs with one `-o` both exited `0`, one press file, the
+other run's sheets gone and nothing said about it.) Either way it is a file in
+`failed/` for every name the two folders share, found one artwork at a time. So
+each script claims the directories it writes into, `OUT` and `PROOF`, with a `.impose-writer.lock` carrying its pid
 and the folder it serves; a second folder naming either of them is refused at
 startup, by name:
 
@@ -915,9 +916,10 @@ startup, by name:
 $ impose/hotfolder/watch-inotify.sh ./a5-saddle
 impose/hotfolder/watch-inotify.sh: /srv/rip/in is already the outbox of /srv/impose/a4-nup (pid 1882).
 One outbox, one folder: two folders writing one directory
-write one file for every name that arrives in both, and two runs
-racing for that name both report success. Give this folder a
-directory of its own -- under that one, if a RIP reads it.
+write one file for every name that arrives in both, and the
+second run to reach that name is refused and filed in failed/.
+Give this folder a directory of its own -- under that one, if a
+RIP reads it.
 ```
 
 A folder's own `out/` is unique by construction, so the claim never fires for
@@ -1262,6 +1264,17 @@ a watcher polling a 3000-page job caught `sheet.pdf` at 237 KB, and again at
 directory — it has to share the filesystem for the rename to be atomic — so
 match the extension you want rather than everything that appears. A run that
 dies partway through now leaves the previous press file untouched.
+
+**And it is on disk before it has the name.** The temporary is flushed before
+it is moved and the directory after, because a rename can reach the journal
+before the data it names: on ext4 and XFS a power cut in that window leaves
+`out/book.pdf` at zero bytes, which the RIP picks up and the resend is refused
+for, the name being taken. Measured on Linux, an 11 MB press file from a
+20000-page book: 2.83 s before, 2.87 s after. Without `--overwrite` the move
+is a hard link rather than a rename, so it cannot replace a file that arrived
+while the run was writing — that is exit `4`, and the file that got there first
+is kept. A filesystem with no hard links (FAT, some SMB mounts) gets a look and
+then a rename, which narrows that window without closing it.
 
 **Including a run that is stopped from outside.** `systemctl stop` and
 `launchctl` end a service with SIGTERM, and Python does nothing with it
@@ -2673,7 +2686,7 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1011 tests today, no system libraries, about twenty-five seconds.
+1019 tests today, no system libraries, about twenty-five seconds.
 Thirty-four of them run the reference watchers in `impose/hotfolder/`, and
 they are four fifths of that time, because the macOS watcher waits four
 seconds for a file to stop growing. They want a shell and `impose` on the

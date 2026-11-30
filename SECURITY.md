@@ -67,13 +67,18 @@ beside each of those one temporary in the same directory, which is how the file
 arrives whole. For the two PDFs, pikepdf makes a second temporary of its own
 there as well. Nothing else, nowhere else.
 
-**A symlink at the destination is replaced, not followed.** The press file is
-written to a temporary and moved on with `os.replace`, which replaces the link
-itself. Verified: with `out/sheet.pdf` a symlink to another file, the other file
+**A symlink at the destination is replaced, not followed.** A symlink there
+is a name already taken, and refused like any other; with `--overwrite` the
+press file is written to a temporary and moved on with `os.replace`, which
+replaces the link itself. Verified: with `out/sheet.pdf` a symlink to another file, the other file
 was untouched and `out/sheet.pdf` became a regular PDF.
 
 **The destination is never seen half written**, and a run that fails or is
-killed leaves whatever was there before untouched, and no temporary behind. See
+killed leaves whatever was there before untouched, and no temporary behind.
+The file is flushed to disk before it is given its name, so a power cut leaves
+the old file or the new one and not an empty one; and without `--overwrite`,
+a file that arrives at the name while the run is writing is kept and the run
+refused at exit 4, not replaced. See
 `## Running from a watched folder` in the README.
 
 **The input is never the output.** A run that would impose a file over the
@@ -333,8 +338,8 @@ them; and:
 - Put the output directory somewhere only that user writes. The temporary is
   created `0644`, so a shared output directory means a readable temporary. Two
   *folders* sharing one is worse than readable: the same filename arriving in
-  both is one press file, and two runs racing for that name both report
-  success with one imposition left. The reference watchers claim `OUT` and
+  both is one press file, and the second run to reach that name is refused
+  at exit 4 and its artwork filed in `failed/`. The reference watchers claim `OUT` and
   `PROOF` at startup and refuse a directory another folder already holds, so
   give each folder its own — a directory under the shared one if a RIP reads
   that. Nothing claims it against a writer that is not one of these scripts.

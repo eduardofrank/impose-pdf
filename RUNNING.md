@@ -600,8 +600,8 @@ Set `OUT` to the RIP's own hot folder if there is one, and nothing has to copy
 anything afterwards — but **give this folder its own directory under it**,
 `OUT=/srv/rip/in/a6-saddle` rather than `OUT=/srv/rip/in`. One outbox, one
 folder: two folders writing one directory write one press file for every name
-that arrives in both, and two runs racing for that name both report success
-with one imposition left. The watcher claims `OUT` and `PROOF` at startup and
+that arrives in both, and the second run to reach that name is refused and
+its artwork filed in `failed/`. The watcher claims `OUT` and `PROOF` at startup and
 refuses a directory another folder already holds, so this is a rule you find
 out about at boot rather than in a month. Leave `PROOF` out and the folder
 makes no proofs.
@@ -630,9 +630,10 @@ JOB (a6-saddle.json). One of them is the policy; pick which.
 $ impose-watch /srv/impose/a6-saddle            # OUT=/srv/rip/in, already a4-nup's
 impose-watch: /srv/rip/in is already the outbox of /srv/impose/a4-nup (pid 4131).
 One outbox, one folder: two folders writing one directory
-write one file for every name that arrives in both, and two runs
-racing for that name both report success. Give this folder a
-directory of its own -- under that one, if a RIP reads it.
+write one file for every name that arrives in both, and the
+second run to reach that name is refused and filed in failed/.
+Give this folder a directory of its own -- under that one, if a
+RIP reads it.
 ```
 
 **6. Drop a sample in `in/` and start it one more time.** The sweep runs before

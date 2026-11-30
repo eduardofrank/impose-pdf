@@ -485,13 +485,15 @@ owned() {
 # accident, since `OUT=/srv/rip/in` in two folders is one directory, and any
 # filename that arrives in both is one name there. impose refuses that
 # sequentially: the press file is already at that name, exit 4, and the file
-# lands in `failed/` with the sentence. It cannot refuse the concurrent case,
-# because both runs look at a directory where the name is still free, and it
-# says so in `impose/destination.py` -- the rename is atomic and nothing
-# reserves the name. Measured: two runs, one `-o`, both exit 0, one press
-# file, the other run's sheets gone and nothing said about it.
+# lands in `failed/` with the sentence. Concurrently, both runs look at a
+# directory where the name is still free; impose publishes with a hard link,
+# which fails rather than replace, so the second to finish is exit 4 as well
+# (see `impose/destination.py`). Before that, two runs with one `-o` both
+# exited 0 and one of the two impositions was gone with nothing said.
 #
-# So the directory is claimed once, at startup, with the same `mkdir` that
+# Either way that is a file in `failed/` for every name the two folders share,
+# found out about one artwork at a time. So the directory is claimed once, at
+# startup, with the same `mkdir` that
 # claims the folder. Not `flock` around the impose call: that serialises every
 # folder sharing an outbox behind whichever one is part way through a
 # 3000-page job, which is the opposite of a service per folder, and `flock(1)`
@@ -518,7 +520,7 @@ claim_written() {
         held=$(cat "$claim/pid" 2>/dev/null || true)
         holder=$(cat "$claim/folder" 2>/dev/null || true)
         if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
-            say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and two runs\nracing for that name both report success. Give this folder a\ndirectory of its own -- under that one, if a RIP reads it.' \
+            say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and the\nsecond run to reach that name is refused and filed in failed/.\nGive this folder a directory of its own -- under that one, if a\nRIP reads it.' \
                 "$directory" "$role" "${holder:-another folder}" "$held" "$role"
             exit 2
         fi

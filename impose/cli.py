@@ -968,7 +968,7 @@ def _record(args: argparse.Namespace, job: dict) -> None:
     is not stored -- and not storing it silently would be its own surprise, the
     next run refusing a file this one imposed.
     """
-    dump(args.record, job)
+    dump(args.record, job, overwrite=args.overwrite)
     if args.trim_from != "trimbox":
         _left_out(
             f"--trim-from {args.trim_from}",

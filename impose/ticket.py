@@ -247,7 +247,7 @@ def load(path: str | pathlib.Path, *, needs_source: bool = True) -> dict:
     return job
 
 
-def dump(path: str | pathlib.Path, job: dict) -> None:
+def dump(path: str | pathlib.Path, job: dict, *, overwrite: bool = False) -> None:
     """Write *job* as JSON. Paths are stored as given."""
     body = {"version": VERSION}
     for key in sorted(job):
@@ -255,7 +255,7 @@ def dump(path: str | pathlib.Path, job: dict) -> None:
             continue
         body[key] = _plain(job[key])
     text = (json.dumps(body, indent=2) + "\n").encode("utf-8")
-    with writing(path) as target:
+    with writing(path, overwrite=overwrite) as target:
         if hasattr(target, "write"):
             target.write(text)
         else:

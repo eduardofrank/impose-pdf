@@ -767,6 +767,7 @@ def impose_document(  # pylint: disable=too-many-arguments,too-many-locals,too-m
                     )
                     for layout in layouts
                 ],
+                overwrite=overwrite,
             )
         if plan_only:
             return Result(
@@ -824,7 +825,7 @@ def impose_document(  # pylint: disable=too-many-arguments,too-many-locals,too-m
         identity = renderer.carry_over(opened)
         if spot:
             warnings = (*warnings, *layer_note(identity.version, spot))
-        renderer.save(output)
+        renderer.save(output, overwrite=overwrite)
 
         return Result(
             plan=plan,

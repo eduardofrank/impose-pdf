@@ -19,6 +19,18 @@ refusals, the options, and the watchers' buckets and log lines.
 
 ## Unreleased
 
+### Changed: writing a file
+
+- A press file, proof or job file is flushed to disk before it takes its
+  name, and the directory after. A power cut just after a run could leave the
+  press file at zero bytes on ext4 or XFS, which a RIP picks up and a resend
+  is refused for.
+- Without `--overwrite`, a file that appears at the destination while the
+  run is writing is kept, and the run is refused at exit 4. Before, two runs
+  given one output both exited 0 and one of the two impositions was lost.
+  A dangling symlink at the destination is now refused like any other file
+  there, unless `--overwrite`; it used to be replaced.
+
 ### Changed: recording a job
 
 - `--record` writes the job file once the run has gone through. Before, it

@@ -401,9 +401,9 @@ owned() {
 # One outbox, one folder. The lock above settles two watchers on one folder;
 # this settles two folders on one outbox -- `OUT=/srv/rip/in` in two policies
 # is one directory, and a filename arriving in both is one press file there.
-# impose refuses that sequentially (exit 4, already at that name) and cannot
-# refuse it concurrently: measured, two runs with one `-o` both exit 0 and one
-# of the two impositions is gone. `mkdir` rather than `flock` around the
+# impose refuses that with exit 4, sequentially or concurrently, so every
+# shared name is a file in failed/; claiming the outbox finds that out at
+# startup instead, one artwork at a time being no way to. `mkdir` rather than `flock` around the
 # impose call, which there is no `flock(1)` for on macOS anyway. See
 # watch-inotify.sh for the whole of the reasoning. PROOF is claimed too: a
 # proof takes the arriving name as well.
@@ -421,7 +421,7 @@ claim_written() {
         held=$(cat "$claim/pid" 2>/dev/null || true)
         holder=$(cat "$claim/folder" 2>/dev/null || true)
         if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
-            say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and two runs\nracing for that name both report success. Give this folder a\ndirectory of its own -- under that one, if a RIP reads it.' \
+            say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and the\nsecond run to reach that name is refused and filed in failed/.\nGive this folder a directory of its own -- under that one, if a\nRIP reads it.' \
                 "$directory" "$role" "${holder:-another folder}" "$held" "$role"
             exit 2
         fi

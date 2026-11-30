@@ -48,28 +48,33 @@ def is_pass_through(destination) -> bool:
 
 
 @contextlib.contextmanager
-def writing(destination):
+def writing(destination, *, overwrite: bool = False):
     """Yield what to write to, leaving *destination* whole or untouched.
 
-    For a path: a temporary file beside it, renamed onto the destination when
+    For a path: a temporary file beside it, moved onto the destination when
     the block completes, and removed if the block raises. Nothing ever
     observes the destination at a partial size.
 
     The temporary is a dotfile ending ``.tmp`` in the destination's own
-    directory -- it has to share the filesystem for the rename to be atomic
+    directory -- it has to share the filesystem for the move to be atomic
     -- so a watcher on that directory should match the extension it wants
     rather than everything that appears.
 
-    Note what this does *not* do: it does not reserve the name. Two runs
-    writing one destination still race, and the last rename wins -- measured
-    on two concurrent runs with one output path: both exit 0, one press file,
-    one whole imposition gone. One watched folder writing into its own output
-    directory does not have that problem, and :func:`reserve` refuses the
-    sequential overwrite that would make it one. Two *folders* sharing an
-    output directory do have it, and nothing here can see it coming, which is
-    why the reference watchers in ``impose/hotfolder/`` claim the directory
-    they write into at startup rather than trusting a policy not to name
-    somebody else's.
+    Whole means on disk, not only in the page cache. The temporary is flushed
+    before it is moved, and the directory after: a rename can reach the
+    journal before the data it names does, and on ext4 and XFS a power cut
+    in that window leaves the destination at zero bytes. An empty press file
+    is worse than none -- a RIP picks it up, and the resend is refused
+    because the name is taken.
+
+    Unless *overwrite*, the move cannot replace anything. :func:`reserve`
+    refuses a name that is taken before the run starts; this refuses one
+    taken while it ran, by publishing with a hard link, which fails rather
+    than replace. Before it, two concurrent runs with one output path both
+    exited 0 with one press file between them; measured after, the second
+    is exit 4 and the first one's sheets are what is there. A filesystem
+    with no hard links -- FAT, some SMB mounts -- gets a look and a rename,
+    which narrows that window and does not close it.
     """
     if hasattr(destination, "write"):
         yield destination
@@ -99,14 +104,78 @@ def writing(destination):
         ) from error
     try:
         yield temporary
-        if final.exists():
-            # Keep the mode and times of the file being replaced: a shop that
-            # has set permissions on an output folder means them.
-            shutil.copystat(final, temporary)
-        os.replace(temporary, final)
+        _flush(temporary)
+        if overwrite:
+            if final.exists():
+                # Keep the mode and times of the file being replaced: a shop
+                # that has set permissions on an output folder means them.
+                shutil.copystat(final, temporary)
+            os.replace(temporary, final)
+        else:
+            _publish(temporary, final)
+        _flush_directory(final.parent)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _publish(temporary: pathlib.Path, final: pathlib.Path) -> None:
+    """Give *temporary* the name *final*, refusing if the name is taken."""
+    try:
+        os.link(temporary, final)
+    except FileExistsError as error:
+        raise _taken(final) from error
+    except OSError:
+        # No hard links here. Look, then rename: the gap between the two is
+        # the race this was meant to close, kept as small as it can be.
+        if os.path.lexists(final):
+            raise _taken(final) from None
+        os.replace(temporary, final)
+        return
+    temporary.unlink()
+
+
+def _taken(final: pathlib.Path) -> DestinationError:
+    return DestinationError(
+        f"{final} appeared while this run was writing it, and is not replaced "
+        f"without being asked: something else is writing that name -- most "
+        f"likely another run given the same output. This run's file has been "
+        f"removed; the one at that name is the other writer's."
+    )
+
+
+def _flush(path: pathlib.Path) -> None:
+    """Push *path*'s contents to disk.
+
+    Opened by name rather than through the block's own handle, because the
+    block may not have one: pikepdf saves to a path through a temporary of
+    its own and renames it onto ours, so the file here is not the one it
+    opened.
+    """
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _flush_directory(directory: pathlib.Path) -> None:
+    """Push *directory*'s entries to disk, so the new name survives a crash.
+
+    Best effort: some filesystems refuse to sync a directory (EINVAL), and
+    the file itself is already safe by then -- what can be lost is the name,
+    which leaves the destination as it was before the run.
+    """
+    try:
+        descriptor = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
 
 
 #: How each path of a run is named in a refusal, by the keyword it arrives as.
@@ -137,7 +206,10 @@ def reserve(destination, *, what: str = "press file", overwrite: bool = False) -
     if overwrite or destination is None or is_pass_through(destination):
         return
     path = pathlib.Path(destination)
-    if not path.exists():
+    # The link and not what it points at: a symlink to nowhere is still a
+    # name taken, and the publish would refuse it -- better here, before the
+    # run, than after it with a sentence about something appearing.
+    if not os.path.lexists(path):
         return
     raise DestinationError(
         f"{path} is already there, and that {what} is not replaced without "

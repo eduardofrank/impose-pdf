@@ -481,8 +481,12 @@ class Renderer:  # pylint: disable=too-many-instance-attributes
         state = page.add_resource(_overprint_state(self.pdf), Name.ExtGState)
         return (colorspace, state)
 
-    def save(self, path, *, linearize: bool = False) -> None:
-        """Write the document, compressed and with unused objects dropped."""
+    def save(self, path, *, linearize: bool = False, overwrite: bool = False) -> None:
+        """Write the document, compressed and with unused objects dropped.
+
+        A file already at *path* is replaced only if *overwrite*; see
+        :func:`impose.destination.writing`.
+        """
         if self._font is not None:
             # Now that every page is in, the repertoire is known and the font
             # can be cut to it: the bundled face is 134 kB and a slug uses
@@ -504,7 +508,7 @@ class Renderer:  # pylint: disable=too-many-instance-attributes
         )
         # Written beside the destination and moved onto it: nothing watching
         # the output folder sees a press file at a partial size.
-        with writing(path) as target:
+        with writing(path, overwrite=overwrite) as target:
             self.pdf.save(
                 target,
                 compress_streams=True,

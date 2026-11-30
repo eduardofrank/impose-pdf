@@ -28,7 +28,9 @@ _CAPTION_INSET = 8.0
 _CAPTION_SIZE = 8.0
 
 
-def write_proof(destination, plan: Plan, layouts, folds) -> None:
+def write_proof(
+    destination, plan: Plan, layouts, folds, *, overwrite: bool = False
+) -> None:
     """Write one page per surface of *plan* to *destination*.
 
     *layouts* are the surfaces as they will sit on the press sheet, and
@@ -63,7 +65,7 @@ def write_proof(destination, plan: Plan, layouts, folds) -> None:
     with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
         meta["dc:creator"] = ["impose"]
         meta["pdf:Producer"] = f"impose {__version__}"
-    with writing(destination) as target:
+    with writing(destination, overwrite=overwrite) as target:
         pdf.save(target, compress_streams=True, min_version="1.4")
 
 
