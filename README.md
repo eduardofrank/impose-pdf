@@ -1024,7 +1024,10 @@ that never ends is the whole folder stopped behind a service that looks
 idle; the one cause of that found so far is refused outright, and this is
 the bound on the next one. A run that passes it is stopped — impose is
 asked first, so it takes its half-written file with it — and the artwork
-goes to `failed/` at `124`, with `impose: stopped on SIGTERM.` beside it.
+goes to `failed/` at `124`, with a sentence beside it naming the limit and
+`impose: stopped on SIGTERM.` after that. A run that does not stop when asked
+is killed ten seconds later, `failed (137)`, with the same sentence; it used
+to arrive with nothing beside it.
 Measured on a 60000-page file with `TIMEOUT=2`: `huge.pdf: failed (124)`,
 nothing in `out/`, and the folder on to the next file.
 
@@ -2686,8 +2689,8 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1019 tests today, no system libraries, about twenty-five seconds.
-Thirty-four of them run the reference watchers in `impose/hotfolder/`, and
+1021 tests today, no system libraries, about twenty-five seconds.
+Thirty-six of them run the reference watchers in `impose/hotfolder/`, and
 they are four fifths of that time, because the macOS watcher waits four
 seconds for a file to stop growing. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the

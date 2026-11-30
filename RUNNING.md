@@ -97,7 +97,8 @@ impose: a4-nup.json has 'trim_from', which is not a field of a job.
 space in it wants the ticket instead.
 
 **`TIMEOUT`, in every folder somebody else fills.** Whole seconds one file may
-take before its run is stopped and the file goes to `failed/` at `124`. It is
+take before its run is stopped and the file goes to `failed/` at `124`, or
+`137` if the run would not stop and was killed ten seconds later. It is
 in the policy because the right number is a fact about the folder: the
 largest job it is meant to take, with room. Unset is no limit, and a folder
 with no limit is stopped by the first file that never finishes. It needs GNU
@@ -249,7 +250,10 @@ anything:
 - **`143` and `130` are a stop**, SIGTERM and Ctrl-C, `128 +` the signal.
   They go to `failed/`, which is right: nothing was wrong with the file.
 - **`124` is the folder's own `TIMEOUT`.** The run took longer than the
-  policy allows and was stopped. Either the limit is too small for that
+  policy allows and was stopped. `137` after at least `TIMEOUT` seconds is
+  the same, for a run that ignored being asked and was killed; the sentence
+  beside the file says which. A `137` sooner than that is a kill from
+  outside, in practice memory, and its sentence says that instead. Either the limit is too small for that
   job — a 20000-page book is a few seconds — or the file is one impose
   does not finish, which is worth sending to whoever maintains it. Raise
   the limit and `mv failed/book.pdf in/`, or don't.
@@ -735,8 +739,8 @@ TasksMax=32
 
 `MemoryMax` comes from the largest job the folder is meant to take. A
 20000-page book peaked at 412 MB, and SECURITY.md has the table. A file over
-the ceiling is killed, exits `137` and goes to `failed/`, and the watcher keeps
-running. `TasksMax=32` is generous: a busy folder uses five tasks, and anything
+the ceiling is killed, exits `137` and goes to `failed/` with a sentence
+naming memory as the likely cause, and the watcher keeps running. `TasksMax=32` is generous: a busy folder uses five tasks, and anything
 under about six stops it working. Then:
 
 ```bash

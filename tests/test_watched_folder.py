@@ -141,10 +141,9 @@ class TestOneOutboxOneFolder(WatchedFolder):
     Measured before the watchers claimed the directory they write into: two
     runs with one `-o`, started together, both exit 0 and leave one press
     file, so a whole imposition is gone with nothing said about it. impose
-    cannot refuse that -- :func:`impose.destination.reserve` is looking at a
-    directory where the name is still free, and the rename that follows is
-    atomic but reserves nothing -- and the mistake is made in a policy, so the
-    folder's watcher is where it has to be answered.
+    now refuses the second to finish at exit 4, but that is still a file in
+    failed/ for every name the two folders share, and the mistake is made in
+    a policy, so the folder's watcher is where it has to be answered.
     """
 
     def setUp(self):
@@ -615,6 +614,68 @@ class TestALimitOnOneRun(WatchedFolder):
                 self.assertIn("book.pdf: failed (124)", finished.stdout)
                 self.assertTrue((root / "failed" / "book.pdf").exists())
                 self.assertEqual(list((root / "work").iterdir()), [])
+                said = (root / "failed" / "book.pdf.txt").read_text(encoding="utf-8")
+                self.assertIn("took longer than this folder's TIMEOUT=1", said)
+
+    def test_a_run_that_ignores_being_stopped_is_killed_and_says_so(self):
+        # Measured before the sentence: `failed (137)` and no .txt at all,
+        # because a killed process says nothing. Both watchers at once, since
+        # the kill comes ten seconds after the limit.
+        self.needs_gnu_timeout()
+        (self.bin / "impose").unlink()
+        (self.bin / "impose").write_text(
+            self.SLOW.replace("exec sleep 60", "trap '' TERM\nexec sleep 60"),
+            encoding="utf-8",
+        )
+        (self.bin / "impose").chmod(0o755)
+        env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+        runs = []
+        for watcher in self.watchers:
+            root = self.claimed(watcher, "deaf", TIMEOUT=1)
+            runs.append(
+                (
+                    watcher,
+                    root,
+                    subprocess.Popen(  # pylint: disable=consider-using-with
+                        [str(watcher), str(root)],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        env=env,
+                    ),
+                )
+            )
+        for watcher, root, started in runs:
+            with self.subTest(watcher.name):
+                stdout, _ = started.communicate(timeout=120)
+                self.assertIn("book.pdf: failed (137)", stdout)
+                said = (root / "failed" / "book.pdf.txt").read_text(encoding="utf-8")
+                self.assertIn("took longer than this folder's TIMEOUT=1", said)
+                self.assertIn("killed 10 seconds later", said)
+
+    def test_a_kill_from_outside_the_limit_is_not_blamed_on_it(self):
+        # 137 inside the limit is somebody else's SIGKILL -- the memory
+        # ceiling, in practice -- and saying TIMEOUT would send whoever reads
+        # it to raise the wrong number.
+        (self.bin / "impose").unlink()
+        (self.bin / "impose").write_text(
+            self.SLOW.replace("exec sleep 60", "kill -9 $$"), encoding="utf-8"
+        )
+        (self.bin / "impose").chmod(0o755)
+        limits = {"limited": {"TIMEOUT": 60}, "unlimited": {}}
+        if not (shutil.which("timeout") or shutil.which("gtimeout")):
+            del limits["limited"]
+        for tag, policy in limits.items():
+            for watcher in self.watchers:
+                with self.subTest(watcher.name, policy=tag):
+                    root = self.claimed(watcher, f"oom-{tag}", **policy)
+                    finished = self.start(watcher, root)
+                    self.assertIn("book.pdf: failed (137)", finished.stdout)
+                    said = (root / "failed" / "book.pdf.txt").read_text(
+                        encoding="utf-8"
+                    )
+                    self.assertIn("killed (SIGKILL) by something outside it", said)
+                    self.assertNotIn("TIMEOUT", said)
 
     def test_a_run_inside_it_is_none_the_wiser(self):
         self.needs_gnu_timeout()

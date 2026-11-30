@@ -19,6 +19,14 @@ refusals, the options, and the watchers' buckets and log lines.
 
 ## Unreleased
 
+### Changed: a run past `TIMEOUT`
+
+- A file whose run passed the folder's `TIMEOUT` has a sentence beside it in
+  `failed/` saying so, at `124` and at `137` -- a run that ignored being
+  stopped and was killed ten seconds later. Before, a killed run reached
+  `failed/` at `137` with no `.txt` at all. A `137` inside the limit, or with
+  no limit set, gets a sentence too, naming memory as the likely cause.
+
 ### Changed: writing a file
 
 - A press file, proof or job file is flushed to disk before it takes its

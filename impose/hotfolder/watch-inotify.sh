@@ -100,7 +100,8 @@ if [ ! -f "$policy" ]; then
 # LOG_FORMAT=json
 
 # How long one file may take, in whole seconds, before its run is stopped and
-# the file goes to failed/ at status 124. Unset is no limit. Pick it from the
+# the file goes to failed/ at status 124 -- 137 if it would not stop and was
+# killed -- with a sentence saying so. Unset is no limit. Pick it from the
 # largest job this folder is meant to take, not from a typical one: 20000
 # pages is a few seconds. Needs GNU timeout, which is coreutils.
 # TIMEOUT=600
@@ -365,12 +366,54 @@ if ! trouble=$(mkdir -p "$out" ${proofs:+"$proofs"} 2>&1); then
 fi
 
 # The run, under the limit if the policy set one. 124 is timeout's own status
-# for a run it stopped; `-k` is for one that ignored being asked.
+# for a run it stopped; `-k` is for one that ignored being asked, killed
+# `grace` seconds later, and that is 137.
+grace=10
 limited() {
     if [ -n "$limiter" ]; then
-        "$limiter" --foreground -k 10 "$TIMEOUT" "$@"
+        "$limiter" --foreground -k "$grace" "$TIMEOUT" "$@"
     else
         "$@"
+    fi
+}
+
+# The sentence for a run that a signal ended, ahead of whatever impose said.
+# A run stopped by the limit used to reach failed/ with nothing beside it when
+# impose did not answer SIGTERM: measured, a run that ignored it was killed
+# at the grace, `failed (137)`, and no .txt, because a killed process says
+# nothing. 124 with a limit set is always the limit. 137 is the limit when the
+# run lasted at least TIMEOUT; before that, the kill came from outside it, and
+# the likely one is memory.
+explain() {
+    explain_status=$1
+    explain_duration=$2
+    explain_said=$3
+    explained=
+    case $explain_status in
+    124)
+        [ -n "$limiter" ] &&
+            explained="This run took longer than this folder's TIMEOUT=$TIMEOUT allows, in seconds, and was stopped."
+        ;;
+    137)
+        if [ -n "$limiter" ] && awk -v took="$explain_duration" -v limit="$TIMEOUT" \
+            'BEGIN { exit !(took + 0 >= limit + 0) }'; then
+            explained="This run took longer than this folder's TIMEOUT=$TIMEOUT allows, in seconds. It did not stop when asked, so it was killed $grace seconds later."
+        else
+            explained="impose was killed (SIGKILL) by something outside it. The likely cause is memory -- the service's MemoryMax, or the kernel's out-of-memory killer -- and the journal will say which. Send the file again once that is dealt with."
+        fi
+        ;;
+    esac
+    case $explain_status:$explained in
+    124:?* | 137:This*)
+        explained="$explained Either the limit is too small for this job -- a 20000-page book is a few seconds -- or this is a file impose does not finish, which is worth sending to whoever maintains it. Raise TIMEOUT and move the file back to in/, or don't."
+        ;;
+    esac
+    if [ -z "$explained" ]; then
+        printf '%s' "$explain_said"
+    elif [ -z "$explain_said" ]; then
+        printf '%s' "$explained"
+    else
+        printf '%s\n%s' "$explained" "$explain_said"
     fi
 }
 
@@ -635,6 +678,7 @@ impose_claimed() {
     1 | 3) bucket="rejected" ;; # the file or the job: do not retry
     *) bucket="failed" ;;       # the environment: fix it and run it again
     esac
+    message=$(explain "$status" "$duration" "$message")
     file_claimed "$name" "$bucket" "$status" "$stamp" "$duration" "$message"
 }
 
