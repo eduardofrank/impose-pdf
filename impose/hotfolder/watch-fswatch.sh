@@ -401,20 +401,63 @@ if ! command -v fswatch >/dev/null 2>&1; then
     exit 2
 fi
 
+# Who a process is, and whether a lock's holder is still the process that
+# took it: see watch-inotify.sh, where the measurement is. `ps` rather than
+# `kill -0`, which reads another user's live process as dead.
+identity() {
+    local started boot
+    started=$(LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null) || return 1
+    started=$(printf '%s' "$started" | awk '{ $1 = $1; print }')
+    [ -n "$started" ] || return 1
+    boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)
+    printf '%s\n%s\n' "$started" "$boot"
+}
+
+# Sets `held` and, when the holder is gone, `gone`: globals, for the caller's
+# sentence.
+alive() {
+    local now
+    held=$(cat "$1/pid" 2>/dev/null || true)
+    case $held in
+    '' | *[!0-9]*)
+        gone="which is no longer running"
+        return 1
+        ;;
+    esac
+    if [ "$held" = "$$" ]; then
+        gone="which is this watcher's own pid now, so it is from before a restart"
+        return 1
+    fi
+    if ! now=$(identity "$held"); then
+        gone="which is no longer running"
+        return 1
+    fi
+    if [ -f "$1/started" ] && [ "$(cat "$1/started" 2>/dev/null || true)" != "$now" ]; then
+        gone="which now belongs to another process"
+        return 1
+    fi
+    return 0
+}
+
+if ! identity "$$" >/dev/null; then
+    say "" 'cannot read this watcher'"'"'s own start time with ps -p %s -o lstart=.\nThe folder lock is checked with it, so find out why ps fails on the\nPATH this runs with.' "$$"
+    exit 2
+fi
+
 # One watcher per folder: see watch-inotify.sh. The sweep below treats `work/`
 # as the debris of a run that died, which is only true for as long as nothing
 # else is working this folder.
 lock="$root/.watcher.lock"
 if ! mkdir "$lock" 2>/dev/null; then
-    held=$(cat "$lock/pid" 2>/dev/null || true)
-    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+    if alive "$lock"; then
         say "" '%s is already being watched by pid %s.' "$root" "$held"
         exit 2
     fi
-    say "" 'clearing a lock left by pid %s, which is no longer running.' \
-        "${held:-unknown}"
+    say "" 'clearing a lock left by pid %s, %s.' "${held:-unknown}" "$gone"
+    rm -f "$lock/started"
 fi
 printf '%s\n' "$$" >"$lock/pid"
+identity "$$" >"$lock/started"
 
 # Cleanup on EXIT, and each signal's only job is to leave. A trap does not run
 # while the shell waits on the pipeline at the bottom, so what stops this is a
@@ -460,16 +503,18 @@ claim_written() {
         fi
         held=$(cat "$claim/pid" 2>/dev/null || true)
         holder=$(cat "$claim/folder" 2>/dev/null || true)
-        if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+        if alive "$claim"; then
             say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and the\nsecond run to reach that name is refused and filed in failed/.\nGive this folder a directory of its own -- under that one, if a\nRIP reads it.' \
                 "$directory" "$role" "${holder:-another folder}" "$held" "$role"
             exit 2
         fi
-        say "" 'clearing a claim on %s left by pid %s, which is no longer running.' \
-            "$directory" "${held:-unknown}"
+        say "" 'clearing a claim on %s left by pid %s, %s.' \
+            "$directory" "${held:-unknown}" "$gone"
+        rm -f "$claim/started"
     fi
     printf '%s\n' "$$" >"$claim/pid"
     printf '%s\n' "$root" >"$claim/folder"
+    identity "$$" >"$claim/started"
 }
 
 claim_written "$out" outbox

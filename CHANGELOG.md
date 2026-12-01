@@ -19,6 +19,18 @@ refusals, the options, and the watchers' buckets and log lines.
 
 ## Unreleased
 
+### Changed: the folder and outbox locks
+
+- A watcher started as another user no longer takes over a running folder.
+  The lock's holder was checked with `kill -0`, which fails on another
+  user's process, so the second watcher cleared a live lock as "no longer
+  running" and both worked one `work/`, re-imposing each other's files.
+- A lock whose pid now belongs to another process -- likely after a reboot
+  -- is cleared with a sentence instead of keeping the folder down at exit 2
+  until someone removes it. Locks now store their holder's start time, and
+  on Linux the boot, beside the pid.
+- The watchers need `ps`, and refuse to start without it.
+
 ### Changed: a run past `TIMEOUT`
 
 - A file whose run passed the folder's `TIMEOUT` has a sentence beside it in

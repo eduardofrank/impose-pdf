@@ -465,6 +465,67 @@ if ! command -v inotifywait >/dev/null 2>&1; then
     exit 2
 fi
 
+# Who a process is, and not only its number: when it started, as `ps`
+# prints it, and on Linux which boot it started in. A lock stores its holder's
+# identity beside the pid, and a pid whose identity no longer matches is a
+# number that has been handed to somebody else.
+#
+# `ps` and not `kill -0`. kill -0 fails with EPERM on another user's process,
+# and this read that as dead: measured, a watcher started as a second user on
+# a folder a first user was watching said "clearing a lock left by pid 4612,
+# which is no longer running" with 4612 alive, and both went on working one
+# work/ -- each start re-imposing whatever the other was in the middle of.
+# `ps -p` sees every user's processes on Linux and on macOS. And the pid alone
+# is not enough either way: after a reboot a stale lock's pid is likely to be
+# some other process, and that used to keep the folder down at exit 2 until a
+# person cleared it by hand.
+identity() {
+    id_started=$(LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null) || return 1
+    id_started=$(printf '%s' "$id_started" | awk '{ $1 = $1; print }')
+    [ -n "$id_started" ] || return 1
+    id_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)
+    printf '%s\n%s\n' "$id_started" "$id_boot"
+}
+
+# Whether the lock or claim directory $1 belongs to a running holder. Sets
+# `held` to its pid and `gone` to why it does not, for the sentence. A lock
+# written before identities were stored has only the pid, and a running pid
+# is then taken at its word -- refusing a folder that could have started is
+# the mistake a person can see and fix; taking one over is not.
+alive() {
+    held=$(cat "$1/pid" 2>/dev/null || true)
+    case $held in
+    '' | *[!0-9]*)
+        gone="which is no longer running"
+        return 1
+        ;;
+    esac
+    if [ "$held" = "$$" ]; then
+        # Not this run's: it has not written one yet. A lock from before a
+        # restart whose pid came round again, to this very watcher.
+        gone="which is this watcher's own pid now, so it is from before a restart"
+        return 1
+    fi
+    if ! now=$(identity "$held"); then
+        gone="which is no longer running"
+        return 1
+    fi
+    if [ -f "$1/started" ] && [ "$(cat "$1/started" 2>/dev/null || true)" != "$now" ]; then
+        gone="which now belongs to another process"
+        return 1
+    fi
+    return 0
+}
+
+# Without `ps` the check above would call every holder dead. It is in procps,
+# which a minimal container can lack.
+if ! identity "$$" >/dev/null; then
+    say "" 'cannot read this watcher'"'"'s own start time with ps -p %s -o lstart=.
+The folder lock is checked with it, so install procps (Linux) -- or
+find out why ps fails on the PATH this runs with.' "$$"
+    exit 2
+fi
+
 # One watcher per folder, enforced rather than hoped for. The sweep below
 # treats everything in `work/` as left over from a run that died, which is
 # only true if no other run is holding a file right now -- and starting the
@@ -473,16 +534,16 @@ fi
 # directory or fails, on every filesystem.
 lock="$root/.watcher.lock"
 if ! mkdir "$lock" 2>/dev/null; then
-    held=$(cat "$lock/pid" 2>/dev/null || true)
-    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+    if alive "$lock"; then
         say "" '%s is already being watched by pid %s.' "$root" "$held"
         exit 2
     fi
     # The holder is gone, so the lock is debris from a kill or a reboot.
-    say "" 'clearing a lock left by pid %s, which is no longer running.' \
-        "${held:-unknown}"
+    say "" 'clearing a lock left by pid %s, %s.' "${held:-unknown}" "$gone"
+    rm -f "$lock/started"
 fi
 printf '%s\n' "$$" >"$lock/pid"
+identity "$$" >"$lock/started"
 
 # Two traps and not one. A trap does not run while the shell is waiting on a
 # foreground command, and the event pipeline at the bottom of this script
@@ -562,20 +623,22 @@ claim_written() {
         fi
         held=$(cat "$claim/pid" 2>/dev/null || true)
         holder=$(cat "$claim/folder" 2>/dev/null || true)
-        if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+        if alive "$claim"; then
             say "" '%s is already the %s of %s (pid %s).\nOne %s, one folder: two folders writing one directory\nwrite one file for every name that arrives in both, and the\nsecond run to reach that name is refused and filed in failed/.\nGive this folder a directory of its own -- under that one, if a\nRIP reads it.' \
                 "$directory" "$role" "${holder:-another folder}" "$held" "$role"
             exit 2
         fi
         # The holder is gone, so the claim is debris, exactly as the folder
         # lock's is.
-        say "" 'clearing a claim on %s left by pid %s, which is no longer running.' \
-            "$directory" "${held:-unknown}"
+        say "" 'clearing a claim on %s left by pid %s, %s.' \
+            "$directory" "${held:-unknown}" "$gone"
+        rm -f "$claim/started"
     fi
     # Both, because the pid says whether the claim is live and the folder says
     # which policy to go and fix.
     printf '%s\n' "$$" >"$claim/pid"
     printf '%s\n' "$root" >"$claim/folder"
+    identity "$$" >"$claim/started"
 }
 
 claim_written "$out" outbox

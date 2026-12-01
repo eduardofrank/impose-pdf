@@ -1234,7 +1234,12 @@ during the sweep queue up instead of falling into the gap between listing a
 folder and starting to watch it. Sweeping `work/` is only safe for a script
 that knows it is the only one working the folder, which is what the
 `.watcher.lock` directory is for: a second start on the same folder is refused
-by pid, and a lock whose holder is gone is cleared with a sentence. One folder,
+by pid, and a lock whose holder is gone is cleared with a sentence. The lock
+stores when its holder started, as `ps` reports it, and on Linux which boot,
+so a pid that now belongs to another process is gone too. `ps` rather than
+`kill -0`, which fails on another user's process: a watcher started as a
+second user used to clear a live watcher's lock as "no longer running", and
+the two then worked one `work/`. One folder,
 one watcher — the same rule as one folder, one schema, and enforced rather than
 assumed.
 
@@ -2689,8 +2694,8 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1021 tests today, no system libraries, about twenty-five seconds.
-Thirty-six of them run the reference watchers in `impose/hotfolder/`, and
+1026 tests today, no system libraries, about twenty-five seconds.
+Forty-one of them run the reference watchers in `impose/hotfolder/`, and
 they are four fifths of that time, because the macOS watcher waits four
 seconds for a file to stop growing. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the

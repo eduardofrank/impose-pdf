@@ -491,32 +491,35 @@ Before this, such a file was run at every start, every five seconds for
 good, and nothing behind it was reached. The journal says what stopped the
 watcher; send the file again once that is dealt with.
 
-**A stuck lock is one whose pid now belongs to something else.** Both locks
-are directories holding a `pid` file. `.impose-writer.lock` also holds a
-`folder` file naming the folder that took it. A watcher that finds a lock
-whose pid is not running clears it itself, with
-`clearing a lock left by pid 1882, which is no longer running.` You only have
-to step in when the pid has been reused. That's likely after a reboot, when
-pids start low again. The watcher then refuses with exit `2`, and the unit
-does not restart on `2`, so the folder stays down. The refusal is
+**A lock clears itself when its holder is gone.** Both locks are directories
+holding a `pid` file and a `started` file: when that process started, as
+`ps -p <pid> -o lstart=` prints it, and on Linux the boot it started in.
+`.impose-writer.lock` also holds a `folder` file naming the folder that took
+it. A watcher that finds a lock clears it with a sentence when the pid is not
+running (`clearing a lock left by pid 1882, which is no longer running.`),
+when it is running but started at another time or in another boot — the pid
+came round again, which after a reboot is likely — (`... which now belongs to
+another process.`), and when it is the watcher's own pid. Otherwise the
+holder is alive, whoever it runs as, and the start is refused at exit `2`:
 `/srv/impose/a4-nup is already being watched by pid 1882.` for
 `.watcher.lock`, or
 `/srv/rip/in/a4-nup is already the outbox of /srv/impose/a4-nup (pid 1882).`
-for `.impose-writer.lock`. Look at what that pid is:
+for `.impose-writer.lock`. That refusal is the lock working: two watchers, or
+two folders, want one directory, and the fix is in a unit or a policy, not in
+the lock. Look at who holds it:
 
 ```bash
-cat /srv/impose/a4-nup/.watcher.lock/pid
+cat /srv/impose/a4-nup/.watcher.lock/pid /srv/impose/a4-nup/.watcher.lock/started
 cat /srv/rip/in/a4-nup/.impose-writer.lock/pid /srv/rip/in/a4-nup/.impose-writer.lock/folder
 ps -p 1882 -o pid,user,lstart,args
 systemctl status 'impose-folder@*'
 ```
 
-Use `ps`, not `kill -0`. `kill -0` can't see another user's process. The lock
-is stale when `ps` shows no process, or one that is not `impose-watch` on
-that folder. It is live when `ps` shows `impose-watch` running on the folder
-the lock belongs to. A live lock means two watchers or two folders really do
-want the same directory, so fix that and leave the lock alone. To clear a
-stale lock, in this order:
+The watcher needs `ps` for this, and refuses to start without it (it is in
+procps, which a minimal container can lack). A lock written by a watcher
+from 0.3.0 or earlier has no `started` file, so a running pid is taken at its
+word: the refusal above, even for a pid that has come round again. That lock
+is cleared by hand, in this order:
 
 1. **Stop the folder.** Run `systemctl stop impose-folder@a4-nup`, or
    `launchctl bootout` on a Mac, so that no restart races you.
