@@ -1202,15 +1202,24 @@ which the client is about to rename, and a watcher that tidied it into
 `rejected/` would break the upload it was waiting for. The same goes for a
 name starting with a dot, which is what a Mac leaves beside a file on a
 share. So nothing is moved, and what is still there at the next start is
-named, once, by the sweep:
+named, once, by the sweep — a PDF under a dot-name included, which the
+sweep's `*` used to pass over without a word (a Mac's `._` files are still
+left out):
 
 ```
 notes.txt: left in in/, which takes an ordinary file whose name ends in .pdf and nothing else
-job1: left in in/, which takes an ordinary file whose name ends in .pdf and nothing else
+.book.pdf: left in in/: a name that starts with a dot is skipped, as an upload still arriving or a file a Mac left beside another. Rename it without the dot to impose it.
 ```
 
 A directory is one of these whatever it is called: a folder watches one
 level, and a job sent as a directory of files is not something it opens.
+It is named the moment it arrives, and again at each start while it is
+there, because the customer who sent it is waiting on files that will
+never be imposed:
+
+```
+job1: a folder, and in/ imposes only the PDFs put in it directly: nothing inside a folder is. Move the PDFs themselves into in/.
+```
 
 So is anything under a PDF's name that is not an ordinary file, and those
 two were worse than clutter. A symbolic link was imposed as the file it
@@ -1690,7 +1699,7 @@ renamed into the folder is `Renamed` and nothing else. A rename is how a
 finished upload arrives from anything careful, so on macOS every such file
 waited for the next restart to sweep it up. It asks for `Renamed` now, and
 CI runs the whole live suite against this script on macOS on every push:
-`IMPOSE_WATCHER=fswatch bats tests/shell`, thirteen tests, with the real
+`IMPOSE_WATCHER=fswatch bats tests/shell`, fourteen tests, with the real
 `fswatch`.
 
 launchd has no `RestartPreventExitStatus`, so a folder whose policy is wrong
@@ -2708,7 +2717,7 @@ The last two commands are the shell, and they are the only part of the gate
 that wants anything installed on the machine. shellcheck is the linter those
 two watchers never had, and it has to be as silent as pylint: they are what a
 shop copies as the starting point for a hot folder, so a defect in one of them
-is a defect in somebody's production folder. `bats tests/shell` is thirteen tests
+is a defect in somebody's production folder. `bats tests/shell` is fourteen tests
 that start one of them on a temporary folder, drop a PDF in, and assert which
 bucket the file lands in and what status put it there — the service running,
 rather than the startup checks the Python tests cover. Twenty-one to

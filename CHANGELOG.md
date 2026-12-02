@@ -19,6 +19,16 @@ refusals, the options, and the watchers' buckets and log lines.
 
 ## Unreleased
 
+### Changed: the watchers
+
+- A folder dropped into `in/` is named in the log the moment it arrives,
+  with a sentence saying nothing inside it is imposed. It used to get one
+  line at the next restart.
+- A PDF whose name starts with a dot is named by the sweep. It used to be
+  skipped with nothing said; a Mac's `._` files are still left out.
+- The Linux watcher asks inotifywait for `create` events too, to hear a
+  folder being made in the inbox.
+
 ## 0.4.0 — 2026-12-02
 
 Three changes a folder will see. The watchers need `ps` and refuse to start

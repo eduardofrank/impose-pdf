@@ -287,9 +287,12 @@ What each thing you find means:
 - **Something in `in/` that is not a PDF.** Left there on purpose: the folder
   takes a name ending in `.pdf`, in any case, and moves nothing else, because
   the usual stranger is an upload under its temporary name. Anything still
-  there at a restart is named in the journal — `notes.txt: left in in/`.
-  A directory is the common one: somebody sent a job as a folder of files.
-  Take it out by hand.
+  there at a restart is named in the journal — `notes.txt: left in in/`,
+  and a PDF whose name starts with a dot is named the same way. A directory
+  is the common one: somebody sent a job as a folder of files. It is named
+  when it arrives — `job1: a folder, and in/ imposes only the PDFs put in it
+  directly` — and nothing inside it is imposed. Move the PDFs out of it into
+  `in/` and take the folder away by hand.
 - **`events for …/in were dropped by the kernel; looking through it again`**
   in the journal on Linux, or **`FSEvents asked for …/in to be looked through
   again`** on macOS. More arrived at once than could be queued, or

@@ -396,6 +396,29 @@ filed() {
     [ ! -e "$root/rejected/._book.pdf" ]
 }
 
+@test "a folder dropped into a running inbox is named when it arrives" {
+    policy
+    start_watcher
+
+    # A job sent as a folder of PDFs, made inside the inbox the way a copy
+    # makes one -- mkdir, then files -- and one moved in whole. Before, both
+    # waited for the next restart to get a line, and the files inside were
+    # never imposed with nothing said in the meantime.
+    mkdir "$root/in/job1"
+    cp "$ARTWORK" "$root/in/job1/page.pdf"
+    mkdir "$BATS_TEST_TMPDIR/job2"
+    cp "$ARTWORK" "$BATS_TEST_TMPDIR/job2/page.pdf"
+    mv "$BATS_TEST_TMPDIR/job2" "$root/in/job2"
+
+    # A file behind them, to know both have been read past.
+    drop book.pdf
+    [ "$(filed book.pdf)" = done ]
+    grep -Fq 'job1: a folder, and in/ imposes only the PDFs put in it directly' "$err"
+    grep -Fq 'job2: a folder, and in/ imposes only the PDFs put in it directly' "$err"
+    [ -f "$root/in/job1/page.pdf" ]
+    [ -f "$root/in/job2/page.pdf" ]
+}
+
 @test "a pipe or a link under a PDF's name does not stop the folder" {
     policy
     start_watcher

@@ -804,11 +804,43 @@ sweep_inbox() {
             fi
             ;;
         esac
+        if [ -d "$path" ] && [ ! -L "$path" ]; then
+            folder_sent "${path##*/}"
+            continue
+        fi
         # Said once a sweep rather than once an event: an upload passing
         # through under its temporary name is not worth a line, and something
         # that is still here at the next start is.
         say "${path##*/}" 'left in in/, which takes an ordinary file whose name ends in .pdf and nothing else'
     done
+    # The dot-names `*` leaves out. Two patterns, so that `.` and `..` are
+    # not among them; each is itself when nothing matches.
+    for path in "$in"/.[!.]* "$in"/..?*; do
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        case ${path##*/} in
+        ._*) ;;
+        *.[Pp][Dd][Ff]) hidden_pdf "${path##*/}" ;;
+        esac
+    done
+}
+
+# A directory in the inbox is a job somebody sent as a folder of PDFs. The
+# folder watches one level and opens nothing below it, so the files inside
+# are never imposed; said when it arrives rather than at the next start,
+# which is how it used to be found out about -- one line in the journal at a
+# restart, for a customer who had been waiting since.
+folder_sent() {
+    say "$1" 'a folder, and in/ imposes only the PDFs put in it directly: nothing inside a folder is. Move the PDFs themselves into in/.'
+}
+
+# A name that starts with a dot is skipped, because it is what a Mac leaves
+# beside a file on a share (`._book.pdf`) and what an upload is often called
+# while it is still arriving. A sweep's `*` does not list one either, so a PDF
+# named `.book.pdf` used to wait in the inbox with nothing anywhere saying so.
+# Named by the sweep now, like any other name the folder will not take; the
+# `._` files are still left out, being metadata rather than anybody's PDF.
+hidden_pdf() {
+    say "$1" 'left in in/: a name that starts with a dot is skipped, as an upload still arriving or a file a Mac left beside another. Rename it without the dot to impose it.'
 }
 
 # The sweep runs inside the reader, not before the pipeline, so that fswatch
@@ -865,6 +897,20 @@ fswatch -0 -x --event-flag-separator=, \
         case $path in
         "$inbox"/*/* | "$inbox_real"/*/*) continue ;;
         "$inbox"/?* | "$inbox_real"/?*)
+            # A folder arriving, said once: created or renamed in, and still
+            # there -- a folder renamed out is `Renamed` too.
+            case ,${record##* }, in
+            *,IsDir,*)
+                case ,${record##* }, in
+                *,Created,* | *,Renamed,* | *,MovedTo,*)
+                    if [ -d "$in/${path##*/}" ] && [ ! -L "$in/${path##*/}" ]; then
+                        folder_sent "${path##*/}"
+                    fi
+                    ;;
+                esac
+                continue
+                ;;
+            esac
             handle "${path##*/}" || true
             continue
             ;;

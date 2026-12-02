@@ -7,11 +7,13 @@
 # nowhere else, and the watcher under test is the one a shop runs on its
 # Linux print server -- which is not the laptop it gets written on.
 #
-#     inotifywait-stand-in.sh -m -q -e close_write --format '%f' DIRECTORY
+#     inotifywait-stand-in.sh -m -q -e close_write ... --format '%e/%f' DIRECTORY
 #
 # Every argument but the last is ignored; the last one is the directory. It
-# prints the name of each file that appears there, one per line, as the real
-# one does with `--format '%f'`, and keeps going until the directory is gone.
+# prints each name that appears there, one per line, as the real one does
+# with `--format '%e/%f'`: `CLOSE_WRITE,CLOSE/` before a file and
+# `CREATE,ISDIR/` before a directory. It keeps going until the directory is
+# gone.
 #
 # What it copies, because the script under test depends on it: a name that is
 # already there when this starts is *not* reported. inotify says nothing about
@@ -45,7 +47,13 @@ while [ -d "$directory" ]; do
     # that is nothing, which is the ordinary case and not an error. It writes
     # and exits once per poll, so a name reaches the reader's pipe at once
     # rather than sitting in a block of buffer.
-    grep -Fxv -f "$seen" "$present" || :
+    grep -Fxv -f "$seen" "$present" | while IFS= read -r name; do
+        if [ -d "$directory/$name" ]; then
+            printf 'CREATE,ISDIR/%s\n' "$name"
+        else
+            printf 'CLOSE_WRITE,CLOSE/%s\n' "$name"
+        fi
+    done || :
     cat "$present" >"$seen"
     sleep 0.1
 done

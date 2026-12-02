@@ -981,11 +981,43 @@ sweep_inbox() {
             fi
             ;;
         esac
+        if [ -d "$path" ] && [ ! -L "$path" ]; then
+            folder_sent "${path##*/}"
+            continue
+        fi
         # Said once a sweep rather than once an event: an upload passing
         # through under its temporary name is not worth a line, and something
         # that is still here at the next start is.
         say "${path##*/}" 'left in in/, which takes an ordinary file whose name ends in .pdf and nothing else'
     done
+    # The dot-names `*` leaves out. Two patterns, so that `.` and `..` are
+    # not among them; each is itself when nothing matches.
+    for path in "$in"/.[!.]* "$in"/..?*; do
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        case ${path##*/} in
+        ._*) ;;
+        *.[Pp][Dd][Ff]) hidden_pdf "${path##*/}" ;;
+        esac
+    done
+}
+
+# A directory in the inbox is a job somebody sent as a folder of PDFs. The
+# folder watches one level and opens nothing below it, so the files inside
+# are never imposed; said when it arrives rather than at the next start,
+# which is how it used to be found out about -- one line in the journal at a
+# restart, for a customer who had been waiting since.
+folder_sent() {
+    say "$1" 'a folder, and in/ imposes only the PDFs put in it directly: nothing inside a folder is. Move the PDFs themselves into in/.'
+}
+
+# A name that starts with a dot is skipped, because it is what a Mac leaves
+# beside a file on a share (`._book.pdf`) and what an upload is often called
+# while it is still arriving. A sweep's `*` does not list one either, so a PDF
+# named `.book.pdf` used to wait in the inbox with nothing anywhere saying so.
+# Named by the sweep now, like any other name the folder will not take; the
+# `._` files are still left out, being metadata rather than anybody's PDF.
+hidden_pdf() {
+    say "$1" 'left in in/: a name that starts with a dot is skipped, as an upload still arriving or a file a Mac left beside another. Rename it without the dot to impose it.'
 }
 
 # close_write fires when the writer closes the file, not when it appears, so
@@ -1011,19 +1043,35 @@ sweep_inbox() {
 # The default queue is 16384 events, so this is a burst far past anything a
 # shop sends, or a reader stuck that long on one file -- rare, and not
 # silent.
-inotifywait -m -q -e close_write -e moved_to -e q_overflow --format '%f' "$in" | {
+#
+# `create` is for directories only. A file is created empty and written
+# after, so its own create is the one event never to act on; a directory is
+# whole when it is made, and its create is how a folder copied into the
+# inbox announces itself. So each line carries its events, then a slash,
+# then the name -- a slash being the one character neither can contain.
+inotifywait -m -q -e close_write -e moved_to -e create -e q_overflow \
+    --format '%e/%f' "$in" | {
     sweep
     # `IFS=`, or `read` trims the name: ` cover.pdf`, with the space a
     # careless rename leaves, was looked for as `cover.pdf`, not found,
     # and left in the inbox until the next restart swept it (measured).
-    while IFS= read -r name; do
+    while IFS= read -r line; do
         owned || break
-        if [ -z "$name" ]; then
+        events=${line%%/*}
+        name=${line#*/}
+        case ,$events, in
+        *,Q_OVERFLOW,*)
             say "" 'events for %s were dropped by the kernel; looking through it again' "$in"
             sweep_inbox
-            continue
-        fi
-        handle "$name" || true
+            ;;
+        *,ISDIR,*)
+            if [ -d "$in/$name" ] && [ ! -L "$in/$name" ]; then
+                folder_sent "$name"
+            fi
+            ;;
+        *,CREATE,*) ;;
+        *) handle "$name" || true ;;
+        esac
     done
 }
 
