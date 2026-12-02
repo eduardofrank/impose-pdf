@@ -19,6 +19,16 @@ refusals, the options, and the watchers' buckets and log lines.
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-02
+
+Three changes a folder will see. The watchers need `ps` and refuse to start
+without it. A file that appears at the destination while a run is writing it
+is now exit 4 rather than replaced, so two runs given one output no longer
+both succeed. And `--record` writes no job file for a run that was refused.
+Everything else here a folder only notices by not losing work: a second user
+can no longer take over a running folder, a press file is on disk before it
+has its name, and a file stopped by `TIMEOUT` says so beside it.
+
 ### Changed: the folder and outbox locks
 
 - A watcher started as another user no longer takes over a running folder.
