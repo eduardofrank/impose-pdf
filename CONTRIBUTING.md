@@ -287,7 +287,10 @@ The dev tools are deliberately unpinned, so CI may be running a newer pylint
 than you are, and a new release can count one more local variable in a
 function that was passing. `pip install -U pylint` before you trust a clean
 local run; the answer when a cap then bites is the next paragraph, not a
-higher cap.
+higher cap. The one exception is `astroid<4.4` in `pyproject.toml`: 4.4.0
+reads `pdf.pages[i]` as a list and fails every test that touches a page
+with a no-member error nothing here can fix. A pin like that says why
+beside it and comes out when the release that broke it is fixed.
 
 When pylint's line or complexity caps bite, **split rather than raise the cap**.
 `tests/test_cli.py` became `tests/test_cli.py` plus `tests/test_unattended.py`

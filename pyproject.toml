@@ -38,7 +38,16 @@ impose = "impose.cli:main"
 impose-hotfolder = "impose.hotfolder.cli:main"
 
 [project.optional-dependencies]
-dev = ["black", "isort", "mypy", "pylint"]
+dev = [
+    "black",
+    "isort",
+    "mypy",
+    "pylint",
+    # astroid 4.4.0 infers pikepdf's `pdf.pages[i]` as a list, and pylint
+    # then reports E1101 no-member on every `.obj` and `.mediabox` in the
+    # tests. Lift when a release past 4.4.0 stops doing that.
+    "astroid<4.4",
+]
 
 [project.urls]
 homepage = "https://github.com/eduardofrank/impose-pdf"
