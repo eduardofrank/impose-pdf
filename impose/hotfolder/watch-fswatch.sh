@@ -545,24 +545,94 @@ fi
 
 # FSEvents reports that something changed, never that a writer finished, so
 # there is no equivalent of inotify's close_write and this has to guess. Wait
-# for the size to stop moving: three identical samples a second apart.
+# for the size to stop moving: four samples a second apart, the last three
+# the same.
 #
 # It is a heuristic and it can be fooled -- a slow share that stalls for three
 # seconds mid-copy looks exactly like a finished file. That is why it is not
 # the only defence. `impose` refuses a file whose cross-reference table had to
 # be reconstructed, which is what a half-copied PDF always needs, so a file
 # this loop hands over too early is turned away rather than imposed short.
-settled() {
-    local last="" stable=0 size
-    while [ "$stable" -lt 3 ]; do
-        size=$(stat -f %z "$1" 2>/dev/null) || return 1
-        if [ "$size" = "$last" ]; then
-            stable=$((stable + 1))
-        else
-            stable=0
-            last="$size"
+#
+# The waiting is done for every file at once, by the loop at the bottom, and
+# not by one file at a time. It used to be a `settled` that slept inside the
+# event loop until its one file held still, so a large upload over a slow
+# link held up every file behind it for as long as it took to arrive.
+# Measured with a ten-second upload and a whole file dropped one second in:
+# the whole file was done at 19 seconds, four after the upload; now it is
+# done at 5, and the upload at 13 as before. Each name
+# waiting is a row in three arrays -- name, last size, samples it has held
+# for -- and `tick` samples them all once a second. Imposing is still one
+# file at a time; what no longer queues is the waiting.
+waiting_count=0
+waiting_names=()
+waiting_sizes=()
+waiting_held=()
+
+# Take a name into the wait, once. Nothing is claimed yet: it is still the
+# client's file until it has held still.
+wait_for() {
+    local i
+    for ((i = 0; i < waiting_count; i++)); do
+        [ "${waiting_names[$i]}" != "$1" ] || return 0
+    done
+    waiting_names[waiting_count]=$1
+    waiting_sizes[waiting_count]=""
+    waiting_held[waiting_count]=0
+    waiting_count=$((waiting_count + 1))
+}
+
+# One sample of everything waiting, and every name that has held still for
+# three handed over, in the order they arrived. A name gone from the inbox,
+# or no longer an ordinary file, drops out of the wait without a word: it
+# was renamed by its client, or is what `handle` would refuse anyway.
+#
+# Each tick also looks through the inbox for PDFs nothing announced, unless
+# told `waiting-only`. That is cheap -- one directory listing a second -- and
+# it means an event that never arrived, or one lost in the read that wakes
+# this loop up (see below), costs a second and not a restart.
+tick() {
+    local path name size held i kept=0 ready_count=0
+    local -a names sizes helds ready
+    if [ "${1:-}" != waiting-only ]; then
+        for path in "$in"/*; do
+            name=${path##*/}
+            case $name in
+            .*) ;;
+            *.[Pp][Dd][Ff]) ! ordinary "$path" || wait_for "$name" ;;
+            esac
+        done
+    fi
+    for ((i = 0; i < waiting_count; i++)); do
+        name=${waiting_names[$i]}
+        ordinary "$in/$name" || continue
+        size=$(stat -f %z "$in/$name" 2>/dev/null) || continue
+        held=0
+        if [ "$size" = "${waiting_sizes[$i]}" ]; then
+            held=$((waiting_held[i] + 1))
         fi
-        sleep 1
+        if [ "$held" -ge 3 ]; then
+            ready[ready_count]=$name
+            ready_count=$((ready_count + 1))
+            continue
+        fi
+        names[kept]=$name
+        sizes[kept]=$size
+        helds[kept]=$held
+        kept=$((kept + 1))
+    done
+    waiting_count=$kept
+    waiting_names=()
+    waiting_sizes=()
+    waiting_held=()
+    for ((i = 0; i < kept; i++)); do
+        waiting_names[i]=${names[$i]}
+        waiting_sizes[i]=${sizes[$i]}
+        waiting_held[i]=${helds[$i]}
+    done
+    for ((i = 0; i < ready_count; i++)); do
+        owned || return 0
+        take "${ready[$i]}" || true
     done
 }
 
@@ -703,11 +773,11 @@ abandon() {
         "The watcher went down while impose was running on this file, twice: once, and again on the restart that followed. It was not run a third time, because a file that takes the watcher down with it would do so at every restart and hold up every file behind it. Look in the journal for what stopped the watcher -- an out-of-memory kill is the likely one -- and send the file again once that is dealt with."
 }
 
-# Wait for the file to settle, claim the name, impose it. The settle wait sits
-# in here rather than in the event loop so the sweep gets it too: a file
-# already in the inbox when this starts may still be arriving.
+# A name the inbox may have taken: into the wait, if it is artwork. The sweep
+# comes through here too, because a file already in the inbox when this
+# starts may still be arriving.
 handle() {
-    local name=$1 trouble
+    local name=$1
     # Which names are artwork, and why the rest are left where they are: see
     # watch-inotify.sh.
     case "$name" in
@@ -716,7 +786,13 @@ handle() {
     *) return 0 ;;
     esac
     ordinary "$in/$name" || return 0
-    settled "$in/$name" || return 0
+    wait_for "$name"
+}
+
+# A name that has held still: claim it and impose it.
+take() {
+    local name=$1 trouble
+    ordinary "$in/$name" || return 0
 
     # `ln`, not `mv -n`: linking fails when the name is already claimed, which
     # is what makes it a claim. `mv -n` skips a taken destination and still
@@ -886,52 +962,99 @@ hidden_pdf() {
 # /private/var, and both spellings are matched.
 inbox=$(cd "$in" && pwd)
 inbox_real=$(cd "$in" && pwd -P)
-fswatch -0 -x --event-flag-separator=, \
-    --event Created --event MovedTo --event Renamed --event Updated \
-    --event PlatformSpecific "$in" | {
-    sweep
-    # `IFS=`, or `read` trims the record even with `-d`: see watch-inotify.sh.
-    while IFS= read -r -d "" record; do
-        owned || break
-        path=${record% *}
-        case $path in
-        "$inbox"/*/* | "$inbox_real"/*/*) continue ;;
-        "$inbox"/?* | "$inbox_real"/?*)
-            # A folder arriving, said once: created or renamed in, and still
-            # there -- a folder renamed out is `Renamed` too.
-            case ,${record##* }, in
-            *,IsDir,*)
-                case ,${record##* }, in
-                *,Created,* | *,Renamed,* | *,MovedTo,*)
-                    if [ -d "$in/${path##*/}" ] && [ ! -L "$in/${path##*/}" ]; then
-                        folder_sent "${path##*/}"
-                    fi
-                    ;;
-                esac
-                continue
+# What one record from fswatch means.
+event() {
+    local record=$1 path flags name
+    path=${record% *}
+    flags=,${record##* },
+    name=${path##*/}
+    case $path in
+    "$inbox"/*/* | "$inbox_real"/*/*) return 0 ;;
+    "$inbox"/?* | "$inbox_real"/?*)
+        # A folder arriving, said once: created or renamed in, and still
+        # there -- a folder renamed out is `Renamed` too.
+        case $flags in
+        *,IsDir,*)
+            case $flags in
+            *,Created,* | *,Renamed,* | *,MovedTo,*)
+                if [ -d "$in/$name" ] && [ ! -L "$in/$name" ]; then
+                    folder_sent "$name"
+                fi
                 ;;
             esac
-            handle "${path##*/}" || true
-            continue
+            return 0
             ;;
         esac
-        case ,${record##* }, in
-        *,PlatformSpecific,*)
-            say "" 'FSEvents asked for %s to be looked through again, as it does after dropping events; doing so' \
-                "$in"
-            sweep_inbox
-            ;;
-        *)
-            # The inbox itself, which is nothing to do; or a spelling of
-            # its path neither `pwd` gave, which is what this loop did with
-            # every event before it sorted them: take the last part as a
-            # name, which costs a look if it is not one.
-            case $path in
-            "$inbox" | "$inbox/" | "$inbox_real" | "$inbox_real/") ;;
-            *) handle "${path##*/}" || true ;;
-            esac
-            ;;
+        handle "$name" || true
+        return 0
+        ;;
+    esac
+    case $flags in
+    *,PlatformSpecific,*)
+        say "" 'FSEvents asked for %s to be looked through again, as it does after dropping events; doing so' \
+            "$in"
+        sweep_inbox
+        ;;
+    *)
+        # The inbox itself, which is nothing to do; or a spelling of its
+        # path neither `pwd` gave, which is what this loop did with every
+        # event before it sorted them: take the last part as a name, which
+        # costs a look if it is not one.
+        case $path in
+        "$inbox" | "$inbox/" | "$inbox_real" | "$inbox_real/") ;;
+        *) handle "$name" || true ;;
         esac
+        ;;
+    esac
+}
+
+# The loop wakes once a second whether or not anything happened, so that
+# `tick` can sample what is waiting: `read -t 1`. Two things about bash 3.2,
+# which is /bin/bash on every Mac, shape it, both measured. A read that
+# times out returns 1, the same as end of input, so the two are told apart
+# by an explicit last record -- `ended`, which no path can be, since fswatch
+# reports absolute ones -- written once fswatch has gone; and, as a backstop,
+# by end of input failing at once where a timeout takes a second, five times
+# running. Without both, an event source that died would be a loop failing
+# instantly for ever, at full CPU. And a read that times out part way
+# through a record throws the part away; the record is lost, which the
+# inbox listing in `tick` makes a second's delay rather than a missed file.
+{
+    fswatch -0 -x --event-flag-separator=, \
+        --event Created --event MovedTo --event Renamed --event Updated \
+        --event PlatformSpecific "$in" || :
+    printf 'ended\0'
+} | {
+    sweep
+    sampled=$SECONDS
+    failed_fast=0
+    while owned; do
+        began=$SECONDS
+        # `IFS=`, or `read` trims the record even with `-d`: see
+        # watch-inotify.sh.
+        if IFS= read -r -t 1 -d "" record; then
+            failed_fast=0
+            [ "$record" != ended ] || break
+            event "$record"
+        elif [ "$SECONDS" -eq "$began" ]; then
+            failed_fast=$((failed_fast + 1))
+            [ "$failed_fast" -lt 5 ] || break
+        else
+            failed_fast=0
+        fi
+        if [ "$SECONDS" -ne "$sampled" ]; then
+            sampled=$SECONDS
+            tick
+        fi
+    done
+    # What was already waiting when the event source went is still the
+    # client's to finish, and the inbox is nobody's to watch now: see the
+    # names already taken in through to the end, for up to a minute, rather
+    # than leave them for the restart. Nothing new is looked for.
+    for ((drained = 0; drained < 60 && waiting_count > 0; drained++)); do
+        owned || break
+        sleep 1
+        tick waiting-only
     done
 }
 

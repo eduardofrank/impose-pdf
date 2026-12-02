@@ -28,6 +28,10 @@ refusals, the options, and the watchers' buckets and log lines.
   skipped with nothing said; a Mac's `._` files are still left out.
 - The Linux watcher asks inotifywait for `create` events too, to hear a
   folder being made in the inbox.
+- On macOS, a slow upload no longer holds up the files that arrive behind
+  it. The watcher waits for every file in the inbox to stop growing at
+  once, instead of one at a time, and looks through the inbox each second
+  for a PDF no event announced.
 
 ## 0.4.0 — 2026-12-02
 

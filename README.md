@@ -1076,7 +1076,12 @@ A watcher should still wait for the file: `inotifywait -e close_write` on Linux
 is exact, since the kernel knows when the writer closed it. On macOS there is
 no close event, so `watch-fswatch.sh` waits for the size to stop changing,
 which is a guess — a share that stalls mid-copy looks like a finished file. The
-refusal is the net under that guess, and the two are meant to be layered.
+refusal is the net under that guess, and the two are meant to be layered. It
+waits for every file in the inbox at once, sampling each once a second, so a
+large upload still arriving does not hold up a file that landed behind it:
+measured with a ten-second upload and a whole file dropped one second in, the
+whole file used to be done at 19 seconds, after the upload, and is now done
+at 5.
 
 Some files are damaged and complete, and a shop may have no better copy:
 
@@ -2703,8 +2708,8 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1026 tests today, no system libraries, about twenty-five seconds.
-Forty-one of them run the reference watchers in `impose/hotfolder/`, and
+1027 tests today, no system libraries, about twenty-five seconds.
+Forty-two of them run the reference watchers in `impose/hotfolder/`, and
 they are four fifths of that time, because the macOS watcher waits four
 seconds for a file to stop growing. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the

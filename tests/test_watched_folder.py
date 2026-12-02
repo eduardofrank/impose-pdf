@@ -257,6 +257,52 @@ class TestTheEventSource(WatchedFolder):
         )
         self.assertEqual(finished.stderr.count("looked through again"), 1)
 
+    def test_a_slow_upload_does_not_hold_up_the_file_behind_it(self):
+        # FSEvents has no close_write, so the macOS watcher waits for a file
+        # to hold still. It used to do that inside the event loop, one file at
+        # a time: a file announced behind an upload still arriving waited for
+        # the whole upload. The stub grows slow.pdf a chunk a second for six
+        # seconds and drops quick.pdf, whole, a second in.
+        if sys.platform != "darwin":
+            self.skipTest("the macOS watcher waits for a file to settle with BSD stat")
+        watcher = next(w for w in _WATCHERS if w.name == "watch-fswatch.sh")
+        root = self.folder("slow-upload", OPTIONS="--up 1x1")
+        whole = self.root / "slow-whole.pdf"
+        make_pdf(2).save(whole)
+        data = whole.read_bytes()
+        cut = len(data) // 6
+        for index in range(6):
+            end = len(data) if index == 5 else (index + 1) * cut
+            (self.root / f"chunk{index}").write_bytes(data[index * cut : end])
+        make_pdf(1).save(self.root / "quick.pdf")
+        (self.bin / "fswatch").write_text(
+            "#!/bin/sh\n"
+            "for inbox; do :; done\n"
+            f"cat '{self.root}/chunk0' > \"$inbox/slow.pdf\"\n"
+            "printf '%s Created,IsFile\\0' \"$inbox/slow.pdf\"\n"
+            "sleep 1\n"
+            f"mv '{self.root}/quick.pdf' \"$inbox/quick.pdf\"\n"
+            "printf '%s Renamed,IsFile\\0' \"$inbox/quick.pdf\"\n"
+            "for index in 1 2 3 4 5; do\n"
+            f"    cat '{self.root}'/chunk$index >> \"$inbox/slow.pdf\"\n"
+            "    printf '%s Updated,IsFile\\0' \"$inbox/slow.pdf\"\n"
+            "    sleep 1\n"
+            "done\n"
+            "tries=0\n"
+            f"until [ -e '{root}/done/slow.pdf' ]; do\n"
+            "    tries=$((tries + 1)); [ $tries -lt 600 ] || exit 0\n"
+            "    sleep 0.1\n"
+            "done\n",
+            encoding="utf-8",
+        )
+        finished = self.start(watcher, root)
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        quick = finished.stdout.find("quick.pdf: done (0)")
+        slow = finished.stdout.find("slow.pdf: done (0)")
+        self.assertNotEqual(quick, -1, finished.stdout + finished.stderr)
+        self.assertNotEqual(slow, -1, finished.stdout + finished.stderr)
+        self.assertLess(quick, slow, finished.stdout)
+
     def test_no_folder_given_is_a_refusal_to_start(self):
         for watcher in self.watchers:
             with self.subTest(watcher.name):
