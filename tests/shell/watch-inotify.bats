@@ -493,13 +493,19 @@ filed() {
     start_watcher
 
     # The event source and nothing else: the first half of the pipeline, a
-    # child of the script. This is inotifywait crashing, or losing its watch
-    # with the mount, and it is not a stop -- nobody signalled the group.
-    # By name where it is a program, and by path where it is the stand-in,
-    # which runs as a shell. Not `-f` alone: the fswatch script has
-    # `fswatch` in its own name, and so does the loop it forks.
-    source_pid=$(pgrep -P "$watcher" -x "$SOURCE" ||
-        pgrep -P "$watcher" -f "bin/$SOURCE")
+    # child of the script -- or a grandchild, in the macOS watcher, which
+    # runs fswatch in a group that writes a last record after it. This is
+    # inotifywait crashing, or losing its watch with the mount, and it is not
+    # a stop -- nobody signalled the group. By name where it is a program,
+    # and by path where it is the stand-in, which runs as a shell. Not `-f`
+    # alone: the fswatch script has `fswatch` in its own name, and so does
+    # the loop it forks.
+    source_pid=
+    for parent in "$watcher" $(pgrep -P "$watcher"); do
+        source_pid=$(pgrep -P "$parent" -x "$SOURCE" ||
+            pgrep -P "$parent" -f "bin/$SOURCE") && break
+    done
+    [ -n "$source_pid" ]
     kill -KILL "$source_pid"
     watcher_status=0
     wait "$watcher" || watcher_status=$?

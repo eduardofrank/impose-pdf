@@ -23,7 +23,9 @@ refusals, the options, and the watchers' buckets and log lines.
 
 - A folder dropped into `in/` is named in the log the moment it arrives,
   with a sentence saying nothing inside it is imposed. It used to get one
-  line at the next restart.
+  line at the next restart. On macOS it is found by the watcher's listing of
+  the inbox each second rather than by its event, and named once while it
+  stays.
 - A PDF whose name starts with a dot is named by the sweep. It used to be
   skipped with nothing said; a Mac's `._` files are still left out.
 - The Linux watcher asks inotifywait for `create` events too, to hear a

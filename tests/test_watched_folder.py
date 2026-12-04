@@ -303,6 +303,47 @@ class TestTheEventSource(WatchedFolder):
         self.assertNotEqual(slow, -1, finished.stdout + finished.stderr)
         self.assertLess(quick, slow, finished.stdout)
 
+    def test_a_folder_is_named_once_whatever_fsevents_says_of_it(self):
+        # The live suite on a macOS runner never saw a folder made in the
+        # inbox named, where a stub's `Created,IsDir` was. So the watcher
+        # finds folders by listing the inbox, and this stub says the least
+        # it could: nothing about job1 but the file put inside it, and job2's
+        # own path with the trailing slash FSEvents gives a directory in a
+        # rescan. Each is named, and once, through two seconds more of ticks.
+        if sys.platform != "darwin":
+            self.skipTest("the macOS watcher waits for a file to settle with BSD stat")
+        watcher = next(w for w in _WATCHERS if w.name == "watch-fswatch.sh")
+        root = self.folder("folders", OPTIONS="--up 1x1")
+        make_pdf(1).save(self.root / "page.pdf")
+        make_pdf(1).save(self.root / "book.pdf")
+        (self.bin / "fswatch").write_text(
+            "#!/bin/sh\n"
+            "for inbox; do :; done\n"
+            'mkdir "$inbox/job1" "$inbox/job2"\n'
+            f"cp '{self.root}/page.pdf' \"$inbox/job1/page.pdf\"\n"
+            "printf '%s Created,IsFile\\0' \"$inbox/job1/page.pdf\"\n"
+            "printf '%s/ Created,IsDir\\0' \"$inbox/job2\"\n"
+            f"mv '{self.root}/book.pdf' \"$inbox/book.pdf\"\n"
+            "printf '%s Renamed,IsFile\\0' \"$inbox/book.pdf\"\n"
+            "tries=0\n"
+            f"until [ -e '{root}/done/book.pdf' ]; do\n"
+            "    tries=$((tries + 1)); [ $tries -lt 600 ] || exit 0\n"
+            "    sleep 0.1\n"
+            "done\n"
+            "sleep 2\n",
+            encoding="utf-8",
+        )
+        finished = self.start(watcher, root)
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("book.pdf: done (0)", finished.stdout, finished.stderr)
+        for job in ("job1", "job2"):
+            self.assertEqual(
+                finished.stderr.count(f"{job}: a folder, and in/ imposes only"),
+                1,
+                finished.stderr,
+            )
+        self.assertTrue((root / "in" / "job1" / "page.pdf").exists())
+
     def test_no_folder_given_is_a_refusal_to_start(self):
         for watcher in self.watchers:
             with self.subTest(watcher.name):

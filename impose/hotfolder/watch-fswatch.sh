@@ -569,6 +569,26 @@ waiting_names=()
 waiting_sizes=()
 waiting_held=()
 
+# The folders in the inbox already named, between slashes, which no name can
+# hold: `/job1/job2/`. A folder is named once while it stays, and again if it
+# goes and comes back. They are found by listing, in `tick`, rather than by
+# their event: what FSEvents says about a folder made inside the inbox and
+# filled at once is not what a stub says, and the live suite on a macOS
+# runner never saw the line the stub's `Created,IsDir` produced. A listing
+# a second later cannot miss one.
+folders=/
+
+# Name a folder in the inbox if it has not been named since it arrived.
+folder_noticed() {
+    case $folders in
+    */"$1"/*) ;;
+    *)
+        folders=$folders$1/
+        folder_sent "$1"
+        ;;
+    esac
+}
+
 # Take a name into the wait, once. Nothing is claimed yet: it is still the
 # client's file until it has held still.
 wait_for() {
@@ -592,16 +612,26 @@ wait_for() {
 # it means an event that never arrived, or one lost in the read that wakes
 # this loop up (see below), costs a second and not a restart.
 tick() {
-    local path name size held i kept=0 ready_count=0
+    local path name size held i kept=0 ready_count=0 present=/ named
     local -a names sizes helds ready
     if [ "${1:-}" != waiting-only ]; then
+        named=$folders
         for path in "$in"/*; do
             name=${path##*/}
+            if [ -d "$path" ] && [ ! -L "$path" ]; then
+                present=$present$name/
+                case $named in
+                */"$name"/*) ;;
+                *) folder_sent "$name" ;;
+                esac
+                continue
+            fi
             case $name in
             .*) ;;
             *.[Pp][Dd][Ff]) ! ordinary "$path" || wait_for "$name" ;;
             esac
         done
+        folders=$present
     fi
     for ((i = 0; i < waiting_count; i++)); do
         name=${waiting_names[$i]}
@@ -881,7 +911,7 @@ sweep_inbox() {
             ;;
         esac
         if [ -d "$path" ] && [ ! -L "$path" ]; then
-            folder_sent "${path##*/}"
+            folder_noticed "${path##*/}"
             continue
         fi
         # Said once a sweep rather than once an event: an upload passing
@@ -967,24 +997,19 @@ event() {
     local record=$1 path flags name
     path=${record% *}
     flags=,${record##* },
+    # FSEvents may end a directory's path with a slash, as it does the
+    # inbox's in a rescan; without it, `job1/` would sort as inside a folder.
+    path=${path%/}
     name=${path##*/}
     case $path in
     "$inbox"/*/* | "$inbox_real"/*/*) return 0 ;;
     "$inbox"/?* | "$inbox_real"/?*)
-        # A folder arriving, said once: created or renamed in, and still
-        # there -- a folder renamed out is `Renamed` too.
-        case $flags in
-        *,IsDir,*)
-            case $flags in
-            *,Created,* | *,Renamed,* | *,MovedTo,*)
-                if [ -d "$in/$name" ] && [ ! -L "$in/$name" ]; then
-                    folder_sent "$name"
-                fi
-                ;;
-            esac
+        # A folder, by what is there rather than by the event's flags; one
+        # renamed out is not there, and one already named is not named again.
+        if [ -d "$in/$name" ] && [ ! -L "$in/$name" ]; then
+            folder_noticed "$name"
             return 0
-            ;;
-        esac
+        fi
         handle "$name" || true
         return 0
         ;;

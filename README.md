@@ -1218,9 +1218,11 @@ notes.txt: left in in/, which takes an ordinary file whose name ends in .pdf and
 
 A directory is one of these whatever it is called: a folder watches one
 level, and a job sent as a directory of files is not something it opens.
-It is named the moment it arrives, and again at each start while it is
-there, because the customer who sent it is waiting on files that will
-never be imposed:
+It is named the moment it arrives — on macOS within a second, by the
+listing of the inbox the watcher makes each second, since what FSEvents
+says about a folder made and filled at once is not something to rely on —
+and again at each start while it is there, because the customer who sent
+it is waiting on files that will never be imposed:
 
 ```
 job1: a folder, and in/ imposes only the PDFs put in it directly: nothing inside a folder is. Move the PDFs themselves into in/.
@@ -2712,9 +2714,9 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1027 tests today, no system libraries, about forty seconds.
-Forty-two of them run the reference watchers in `impose/hotfolder/`, and
-they are four fifths of that time. Half of theirs is two tests of nine
+1028 tests today, no system libraries, about forty-five seconds.
+Forty-three of them run the reference watchers in `impose/hotfolder/`, and
+they are nearly nine tenths of that time. Nearly half of theirs is two tests of nine
 seconds each, which drive the macOS watcher and wait while it watches
 files settle, one of them an upload that keeps growing for six seconds. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the
