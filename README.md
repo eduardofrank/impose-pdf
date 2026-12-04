@@ -2529,7 +2529,7 @@ mine = custom("mine", sheet="SRA3", margins=Insets(
 | ✅ | A page with no stated size is refused, never imposed as the US Letter QPDF puts in its place |
 | ✅ | A page tree that lost a page is refused, as a rebuilt page count is |
 | ✅ | A job file's mark colour is checked — one of the three words, or refused |
-| ✅ | `destination` — the press file moved into place whole, and nothing overwritten unasked |
+| ✅ | `destination` — the press file flushed to disk and linked into place whole, and nothing overwritten unasked, even by a run that finished first |
 | ✅ | A bug in impose is exit 70 and says so — never a `1`, which a folder sends back to the customer |
 | ✅ | Where the finished size comes from — a page with no TrimBox is refused, and `--trim-from mediabox` is the opt-in |
 | ✅ | `--expect-size` — the finished size a folder of work is supposed to be |
@@ -2547,6 +2547,10 @@ mine = custom("mine", sheet="SRA3", margins=Insets(
 | ✅ | Only an ordinary file is taken — any spelling of `.pdf`, and never a link or a pipe under that name |
 | ✅ | `TIMEOUT` — a limit on one run, so one file cannot stop a folder |
 | ✅ | The macOS watcher run for real — the live suite against `fswatch` in CI, and a rename into the folder heard |
+| ✅ | A lock that knows its holder — the start time and, on Linux, the boot beside the pid, so another user's watcher or a pid that came round again cannot take a live folder |
+| ✅ | A timed-out file says so — a sentence beside it for `124`, and for the `137` of a run that would not stop |
+| ✅ | A folder or a dot-named PDF in `in/` is named in the log, not passed over in silence |
+| ✅ | On macOS every arrival settles at once — a slow upload holds up no file behind it |
 | ✅ | `impose-hotfolder` — the watchers and both service templates shipped with the package |
 | ✅ | `py.typed` and mypy — the package type-checked in the gate, and its annotations shipped |
 | ✅ | Versions — a tag per version and a changelog that says what a folder will notice |
@@ -2708,10 +2712,11 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1027 tests today, no system libraries, about twenty-five seconds.
+1027 tests today, no system libraries, about forty seconds.
 Forty-two of them run the reference watchers in `impose/hotfolder/`, and
-they are four fifths of that time, because the macOS watcher waits four
-seconds for a file to stop growing. They want a shell and `impose` on the
+they are four fifths of that time. Half of theirs is two tests of nine
+seconds each, which drive the macOS watcher and wait while it watches
+files settle, one of them an upload that keeps growing for six seconds. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the
 library. The suite asserts
 geometry and structure rather than pixels: an imposition is right or wrong by
@@ -2725,8 +2730,8 @@ shop copies as the starting point for a hot folder, so a defect in one of them
 is a defect in somebody's production folder. `bats tests/shell` is fourteen tests
 that start one of them on a temporary folder, drop a PDF in, and assert which
 bucket the file lands in and what status put it there — the service running,
-rather than the startup checks the Python tests cover. Twenty-one to
-twenty-five seconds, measured over five runs, and it skips itself when there
+rather than the startup checks the Python tests cover. Under ten seconds
+on a Mac against the stand-in, 9.7 to 9.9 over five runs, and it skips itself when there
 is no `impose` to run.
 
 A third check on the same material runs in CI only, in the job those two

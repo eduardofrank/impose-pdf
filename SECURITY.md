@@ -228,7 +228,11 @@ in `policy.conf`, in seconds. `MemoryMax` bounds what one file can take and
 says nothing about how long it takes it for; a folder works one file at a
 time, so a file impose never finishes is the folder closed to everybody
 else. Measured with a 60000-page file and `TIMEOUT=2`: stopped, `failed
-(124)`, nothing left in `out/`. Pick it the way the memory ceiling is picked,
+(124)`, nothing left in `out/`. A run that will not stop when asked is killed
+ten seconds later and filed at `137`; either way the sentence beside the file
+says the run took longer than the folder's `TIMEOUT` allows, so a timed-out
+file is not mistaken for one the kernel killed for memory, which gets a
+sentence of its own. Pick it the way the memory ceiling is picked,
 from the largest job the folder is meant to take.
 
 **A task ceiling, which is a fork bomb's ceiling and nothing else.** Measured

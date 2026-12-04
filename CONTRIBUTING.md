@@ -158,8 +158,12 @@ The watchers are tested in two places, and the split is deliberate.
 `tests/test_watched_folder.py` runs them from Python with an event source that
 exits immediately. That reaches every startup refusal and the sweep, costs
 nothing, and skips by itself on a machine with no `/bin/bash` or no `impose`.
-What it cannot reach is the loop at the bottom of the script, because a source
-that exits never reports an event.
+What it cannot reach is most of the loop at the bottom of the script, because
+a source that exits never reports an event; the few tests there that need one
+hand the script a stub of a few lines that prints the events the test needs.
+The locks — who holds a folder, who holds an outbox — are tested in
+`tests/test_watched_folder_locks.py`, split out when the file reached
+pylint's line cap.
 
 `tests/shell/watch-inotify.bats` reaches it, by doing what a shop does: start
 the watcher on a folder, hand it a PDF while it is running, and read the
@@ -180,20 +184,22 @@ needs.** `unittest discover` still wants nothing but the install. `bats
 tests/shell` wants bats (`brew install bats-core`, or `apt install bats`) and
 an `impose` it can run, and it skips the whole file rather than failing when
 there is no impose to find. It is also slow by this project's standards —
-twenty-one to twenty-five seconds for thirteen tests, measured over five runs,
+9.7 to 9.9 seconds for fourteen tests on a Mac, measured over five runs,
 because waiting for an event source is wall-clock time and nothing makes it
-shorter. The spread is wider than the suite: `prove_watching` re-announces a
-file in the tests that start before their event source does, and how many times
-it has to depends on what else the machine is doing.
+shorter. Expect more spread on a busy machine: `prove_watching` re-announces
+a file in the tests that start before their event source does, and how many
+times it has to depends on what else the machine is doing.
 
 Two things to know before adding a test there:
 
 **inotify is a Linux interface, so most of the time the event source is a
 stand-in.** `tests/shell/inotifywait-stand-in.sh` polls the inbox and prints
-what appears. It copies the one behaviour of inotify the script depends on --
-silence about files that were already there, which is the whole reason the
-script sweeps at startup -- and it copies nothing else, `close_write` least of
-all. The real `inotifywait` runs in CI's `watched folder` job, and that is the
+what appears, in the real one's `--format '%e/%f'`: `CLOSE_WRITE,CLOSE/`
+before a file and `CREATE,ISDIR/` before a directory. It copies the one
+behaviour of inotify the script depends on -- silence about files that were
+already there, which is the whole reason the script sweeps at startup -- and
+it copies nothing else, a real `close_write` least of all: it sees a name
+appear, not a writer finish. The real `inotifywait` runs in CI's `watched folder` job, and that is the
 only place it runs.
 
 **Give a file a second chance in `prove_watching` and nowhere else.** Neither

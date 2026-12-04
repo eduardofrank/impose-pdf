@@ -38,7 +38,7 @@ shellcheck and mypy have to be silent too, same as pylint, and the scripts in
 `impose/hotfolder/` ship in the wheel and are the ones a shop copies into
 production. `bats tests/shell` starts a watcher on a temporary folder and
 drops files into it; it needs bats and an installed `impose`, and it takes
-about twenty seconds.
+about ten seconds.
 
 A change a user would notice also adds a line under **Unreleased** in
 `CHANGELOG.md`, in the same commit; `CONTRIBUTING.md` says how a version is
