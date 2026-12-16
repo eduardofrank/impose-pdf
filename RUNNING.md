@@ -562,10 +562,15 @@ fswatch. For a nightly batch, or an inbox on a share that a timer empties:
 
 ```
 # crontab of the folder's user: at two in the morning, and the line in the mail
-0 2 * * * /usr/local/bin/impose-watch --once /srv/impose/a4-nup
+PATH=/opt/impose/.venv/bin:/usr/local/bin:/usr/bin:/bin
+0 2 * * * /usr/local/libexec/impose-watch --once /srv/impose/a4-nup
 ```
 
-That crontab line has not been run here; the run it makes is tested.
+The `PATH` line is not optional. cron gives a job `/usr/bin:/bin`, and with
+only that the watcher cannot find `impose` and refuses at `2` with
+`impose: command not found` — measured, running `--once` under `env -i
+PATH=/usr/bin:/bin`. With impose's directory first it ran and left at `0`.
+The crontab itself has not been run here; the run it makes is tested.
 
 ## Adding a folder
 
