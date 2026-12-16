@@ -2377,7 +2377,10 @@ pip install impose-pdf
 ```
 
 **impose is not on PyPI yet.** Until it is, install [from
-source](#from-source) — same result, and it works today. The current version is
+source](#from-source) — same result, and it works today.
+[INSTALL.md](INSTALL.md) is the whole procedure, step by step: the command
+from a version tag, then a watched folder under systemd or launchd, with
+what each failure on the way looks like. The current version is
 0.4.0; `impose --version` says which one an install is, and
 [CHANGELOG.md](CHANGELOG.md) says what changed between two of them.
 
