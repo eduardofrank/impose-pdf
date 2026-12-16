@@ -20,6 +20,10 @@
 #
 #     apt install inotify-tools
 #
+# -- unless the policy says POLL, for an inbox on a network share, where
+# inotify hears nothing another machine writes; then it lists the inbox
+# instead, and wants only stat and awk.
+#
 # It ships inside the package so that an install has it -- `impose-hotfolder`
 # prints its path and hands out copies -- but it is a worked example to adapt
 # rather than a supported product: read it, put it under systemd, and change
@@ -105,6 +109,13 @@ if [ ! -f "$policy" ]; then
 # largest job this folder is meant to take, not from a typical one: 20000
 # pages is a few seconds. Needs GNU timeout, which is coreutils.
 # TIMEOUT=600
+
+# Look through in/ every so many whole seconds rather than be told. For an
+# inbox on an NFS or SMB share: a machine is told only of what it writes
+# there itself, so a file another machine uploads is never announced, and
+# waits for the next restart. A PDF is taken once its size and time have not changed on
+# three looks running. Unset is to be told, which is immediate.
+# POLL=2
 FORM
     printf '%s: wrote %s. Say what this folder is for, then start it again.\n' \
         "$0" "$policy" >&2
@@ -127,6 +138,7 @@ OUT=
 PROOF=
 LOG_FORMAT=
 TIMEOUT=
+POLL=
 cr=$(printf '\r')
 while IFS= read -r line || [ -n "$line" ]; do
     # A policy edited on Windows over a share arrives with carriage returns,
@@ -149,13 +161,14 @@ while IFS= read -r line || [ -n "$line" ]; do
     PROOF) PROOF=$value ;;
     LOG_FORMAT) LOG_FORMAT=$value ;;
     TIMEOUT) TIMEOUT=$value ;;
+    POLL) POLL=$value ;;
     *)
         # Named rather than ignored, for the same reason a job file refuses a
         # field it does not know: a misspelled key that is skipped is a
         # policy somebody believes is in force.
         printf '%s: %s: %s is not a key of a policy.\n' \
             "$0" "$policy" "${line%%=*}" >&2
-        printf 'Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT.\n' >&2
+        printf 'Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT, POLL.\n' >&2
         exit 2
         ;;
     esac
@@ -455,13 +468,37 @@ if [ "$status" != 3 ]; then
     exit 2
 fi
 
+# How often to look through in/, when the policy says to look rather than be
+# told: a whole number of seconds, like TIMEOUT.
+case $POLL in
+'') interval= ;;
+*[!0-9]* | 0*)
+    say "" '%s: POLL=%s is not a whole number of seconds.' "$policy" "$POLL"
+    exit 2
+    ;;
+*) interval=$POLL ;;
+esac
+
 # The event source, looked for before anything is claimed. A pipeline whose
 # first command is not there still runs its second: the shell says `not
 # found`, the reader sweeps, reads end of file and stops, and the folder is
 # never watched at all. That is a machine nobody finished setting up, so it
 # is a refusal to start like the rest of them.
-if ! command -v inotifywait >/dev/null 2>&1; then
-    say "" 'there is no inotifywait on the PATH this runs with, and it is\nwhat says a file has arrived. Install inotify-tools.'
+#
+# A folder that polls has stat for its event source instead, and stat is
+# GNU's on Linux and BSD's on a Mac, which spell the same question
+# differently; which one this is, is asked once, here.
+if [ -n "$interval" ]; then
+    if stat -c %s "$in" >/dev/null 2>&1; then
+        stat_style=gnu
+    elif stat -f %z "$in" >/dev/null 2>&1; then
+        stat_style=bsd
+    else
+        say "" 'there is no stat on the PATH this runs with that says how big a\nfile is, and polling is how this folder hears a file has arrived.'
+        exit 2
+    fi
+elif ! command -v inotifywait >/dev/null 2>&1; then
+    say "" 'there is no inotifywait on the PATH this runs with, and it is\nwhat says a file has arrived. Install inotify-tools -- or, for an inbox\non a network share, which inotify cannot hear, set POLL in the policy.'
     exit 2
 fi
 
@@ -976,13 +1013,17 @@ sweep_inbox() {
         case ${path##*/} in
         *.[Pp][Dd][Ff])
             if ordinary "$path"; then
-                handle "${path##*/}" || true
+                # A folder that polls sees what is already there on its
+                # first look, and takes it once it has held still, which
+                # a file still arriving over a share has not.
+                [ -n "$interval" ] || handle "${path##*/}" || true
                 continue
             fi
             ;;
         esac
         if [ -d "$path" ] && [ ! -L "$path" ]; then
-            folder_sent "${path##*/}"
+            # And names the folders on that first look, too.
+            [ -n "$interval" ] || folder_sent "${path##*/}"
             continue
         fi
         # Said once a sweep rather than once an event: an upload passing
@@ -1049,14 +1090,13 @@ hidden_pdf() {
 # whole when it is made, and its create is how a folder copied into the
 # inbox announces itself. So each line carries its events, then a slash,
 # then the name -- a slash being the one character neither can contain.
-inotifywait -m -q -e close_write -e moved_to -e create -e q_overflow \
-    --format '%e/%f' "$in" | {
+read_events() {
     sweep
     # `IFS=`, or `read` trims the name: ` cover.pdf`, with the space a
     # careless rename leaves, was looked for as `cover.pdf`, not found,
     # and left in the inbox until the next restart swept it (measured).
     while IFS= read -r line; do
-        owned || break
+        owned || return 2
         events=${line%%/*}
         name=${line#*/}
         case ,$events, in
@@ -1073,7 +1113,82 @@ inotifywait -m -q -e close_write -e moved_to -e create -e q_overflow \
         *) handle "$name" || true ;;
         esac
     done
+    return 2
 }
+
+# The event source for a folder that polls: a listing of in/ every POLL
+# seconds, one `stat` for the lot, ended by a line holding only a slash,
+# which no listing line can be. Type, size and modification time, then the
+# path, between bars; GNU calls a file `regular file` or `regular empty
+# file` and BSD `Regular File`.
+listing() {
+    if [ "$stat_style" = gnu ]; then
+        stat -c '%F|%s|%Y|%n' -- "$@"
+    else
+        stat -f '%HT|%z|%m|%N' -- "$@"
+    fi
+}
+
+poll_inbox() {
+    while [ -d "$in" ]; do
+        set -- "$in"/*
+        if [ -e "$1" ] || [ -L "$1" ]; then
+            # A name gone between the glob and the stat is said on stderr
+            # and costs nothing; the rest are still listed.
+            listing "$@" 2>/dev/null || :
+        fi
+        printf '/\n'
+        sleep "$interval"
+    done
+}
+
+# What the listings mean, said as inotifywait would say it, so that the
+# reader is the same for both. A PDF is announced once its size and time have
+# held for three looks running -- the macOS watcher's rule, with no close
+# event there either -- and not again unless it changes or goes and comes
+# back. A directory is announced once while it stays. Nothing else is: the
+# sweep names the rest at each start, as it does for inotify.
+sift() {
+    awk -v settle=3 '
+    $0 == "/" {
+        for (n in key) if (!(n in present)) { delete key[n]; delete held[n]; delete sent[n] }
+        for (n in folder) if (!(n in present)) delete folder[n]
+        split("", present)
+        fflush()
+        next
+    }
+    {
+        rest = $0
+        i = index(rest, "|"); type = tolower(substr(rest, 1, i - 1)); rest = substr(rest, i + 1)
+        i = index(rest, "|"); size = substr(rest, 1, i - 1); rest = substr(rest, i + 1)
+        i = index(rest, "|"); mtime = substr(rest, 1, i - 1); name = substr(rest, i + 1)
+        sub(/.*\//, "", name)
+        present[name] = 1
+        if (type == "directory") {
+            if (!(name in folder)) { folder[name] = 1; print "CREATE,ISDIR/" name }
+            next
+        }
+        if (type !~ /^regular/ || name !~ /\.[Pp][Dd][Ff]$/) next
+        if ((name in key) && key[name] == size "|" mtime) {
+            held[name]++
+        } else {
+            key[name] = size "|" mtime; held[name] = 0; delete sent[name]
+        }
+        if (held[name] >= settle && !(name in sent)) {
+            sent[name] = 1
+            print "CLOSE_WRITE,CLOSE/" name
+        }
+    }'
+}
+
+# The reader comes back only when its events stop, and with a status that
+# says so; what that means is said below.
+if [ -n "$interval" ]; then
+    poll_inbox | sift | read_events || :
+else
+    inotifywait -m -q -e close_write -e moved_to -e create -e q_overflow \
+        --format '%e/%f' "$in" | read_events || :
+fi
 
 # Reached only when the pipeline has ended, and the only way it ends is the
 # event source going away: killed, crashed, or its watch torn down with the

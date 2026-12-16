@@ -1038,6 +1038,22 @@ pages at `--up 2x2` is 3.5 seconds on Linux and about six on a Mac. It is GNU `t
 limit on a machine with nothing to enforce one is refused at startup, not
 run without it.
 
+**An inbox on a share, if the folder has one.** The eighth key is `POLL`, in
+whole seconds. inotify reports what this machine does to a file, and on an
+NFS or SMB mount the uploads are some other machine's: inotify(7) says in so
+many words that remote events on a network filesystem are not caught, and
+FSEvents is not something to rely on there either. A file uploaded there is never announced,
+and waits in `in/` for the next restart's sweep. With `POLL` set the Linux
+watcher looks through `in/` every so many seconds instead — one `stat` for
+the whole inbox — and needs no inotifywait; the macOS watcher, which already
+looks once a second for whatever no event announced, needs no fswatch and
+looks every `POLL` seconds. Either way a PDF is taken once its size and time
+have not changed on three looks running, so with `POLL=2` a file waits at
+least six seconds after its last write. That rule is tested by writing a PDF
+in six pieces a second apart: taken at the end, `done (0)`; with the rule
+taken out, taken half-written and refused. Unset is to be told, which is
+immediate, and the right thing for an inbox on a local disk.
+
 Starting a folder that has no `policy.conf` writes a commented one and stops:
 
 ```console
@@ -2379,8 +2395,8 @@ watched folder rather than anything impose talks to.
 
 | | for | install |
 |---|---|---|
-| `inotify-tools` | `watch-inotify.sh`, the Linux watcher | `apt install inotify-tools` |
-| `fswatch` | `watch-fswatch.sh`, the macOS watcher | `brew install fswatch` |
+| `inotify-tools` | `watch-inotify.sh`, the Linux watcher, unless the policy says `POLL` | `apt install inotify-tools` |
+| `fswatch` | `watch-fswatch.sh`, the macOS watcher, unless the policy says `POLL` | `brew install fswatch` |
 | `pypdfium2` | `tools/check-artwork.py`, which renders to measure ink | `pip install pypdfium2` |
 | `black`, `isort`, `mypy`, `pylint` | development | `pip install -e ".[dev]"` |
 
@@ -2548,6 +2564,7 @@ mine = custom("mine", sheet="SRA3", margins=Insets(
 | ✅ | A filed name is kept — a resend goes beside the artwork it would have replaced |
 | ✅ | Only an ordinary file is taken — any spelling of `.pdf`, and never a link or a pipe under that name |
 | ✅ | `TIMEOUT` — a limit on one run, so one file cannot stop a folder |
+| ✅ | `POLL` — an inbox on a network share, looked through rather than listened to |
 | ✅ | The macOS watcher run for real — the live suite against `fswatch` in CI, and a rename into the folder heard |
 | ✅ | A lock that knows its holder — the start time and, on Linux, the boot beside the pid, so another user's watcher or a pid that came round again cannot take a live folder |
 | ✅ | A timed-out file says so — a sentence beside it for `124`, and for the `137` of a run that would not stop |
@@ -2714,11 +2731,13 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1028 tests today, no system libraries, about forty-five seconds.
-Forty-three of them run the reference watchers in `impose/hotfolder/`, and
-they are nearly nine tenths of that time. Nearly half of theirs is two tests of nine
-seconds each, which drive the macOS watcher and wait while it watches
-files settle, one of them an upload that keeps growing for six seconds. They want a shell and `impose` on the
+1031 tests today, no system libraries, about seventy seconds.
+Forty-six of them run the reference watchers in `impose/hotfolder/`, and
+they are most of that time — 59 to 60 seconds over two runs, nearly all of
+it waiting on a clock: two tests of nine seconds each drive the macOS
+watcher while it watches files settle, and two more, twenty seconds
+between them, start folders that poll and wait for them to look three
+times. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the
 library. The suite asserts
 geometry and structure rather than pixels: an imposition is right or wrong by

@@ -34,6 +34,10 @@ refusals, the options, and the watchers' buckets and log lines.
   it. The watcher waits for every file in the inbox to stop growing at
   once, instead of one at a time, and looks through the inbox each second
   for a PDF no event announced.
+- `POLL=SECONDS` in a policy, for an inbox on an NFS or SMB share, where
+  inotify does not hear a file another machine uploads. The
+  folder looks through `in/` that often instead, takes a PDF once it has
+  held still for three looks, and needs no inotifywait or fswatch.
 
 ## 0.4.0 — 2026-12-02
 

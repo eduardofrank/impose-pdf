@@ -105,6 +105,13 @@ with no limit is stopped by the first file that never finishes. It needs GNU
 `timeout`, and a folder that asks for a limit nothing can enforce refuses to
 start.
 
+**`POLL`, where the inbox is a network share.** Whole seconds between looks
+through `in/`. inotify does not hear what another machine writes to an NFS
+or SMB share — inotify(7) says so — and FSEvents is not to be relied on
+there either, so a folder whose uploads arrive that way
+must look rather than listen. A PDF is taken once it has held still for
+three looks. Unset is to be told, which is right for a local disk.
+
 **`LOG_FORMAT`, where the log is read by something rather than somebody.**
 The default is a sentence a file — `book.pdf: done (0)` — and it is the right
 thing for a folder somebody watches. A folder whose journal feeds a dashboard,
@@ -300,11 +307,13 @@ What each thing you find means:
   watcher swept `in/` again there and then. Often is a sign the folder is
   being fed faster than one file at a time can keep up with.
 - **Files in `in/` and the service up.** The event source is running and
-  hearing nothing, which is a share remounted under it more often than
-  anything else. An event source that *ends* is not this case — the watcher
-  leaves with `1` and is restarted. `systemctl restart impose-folder@NAME`;
-  the sweep takes everything already sitting there, which is exactly what
-  the sweep is for.
+  hearing nothing, which is a share remounted under it, or an inbox on a
+  share that other machines write to, more often than anything else. An
+  event source that *ends* is not this case — the watcher leaves with `1`
+  and is restarted. `systemctl restart impose-folder@NAME`; the sweep takes
+  everything already sitting there, which is exactly what the sweep is for.
+  If the uploads come from another machine over NFS or SMB, they will never
+  be announced: set `POLL=2` in the policy, and the folder looks for them.
 - **`done/book.20261116T095411Z.pdf` beside `done/book.pdf`.** A resend: the
   name was already filed, so the new file went in beside it rather than over
   it, stamped with when its run started. The plain name is the earlier one.
@@ -631,7 +640,7 @@ size. Use a name such as A4 or SRA3, or WIDTHxHEIGHT such as 320mmx450mm.
 
 $ impose-watch /srv/impose/a6-saddle            # SHEET=SRA3
 impose-watch: /srv/impose/a6-saddle/policy.conf: SHEET is not a key of a policy.
-Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT.
+Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT, POLL.
 
 $ impose-watch /srv/impose/a6-saddle            # SCHEMA and JOB both
 impose-watch: /srv/impose/a6-saddle/policy.conf says both SCHEMA (saddle) and

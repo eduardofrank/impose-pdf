@@ -14,6 +14,11 @@
 #
 #     brew install fswatch
 #
+# -- unless the policy says POLL, which on a Mac only spaces out the look
+# through the inbox this script takes every second anyway, and takes away
+# the fswatch it no longer needs: FSEvents is not to be relied on for what
+# another machine writes to a share, and the look is.
+#
 # What the folder is for is written in the folder, in `policy.conf`, and not
 # in this script; the first start of a folder writes a commented one and
 # stops. See watch-inotify.sh.
@@ -98,6 +103,13 @@ if [ ! -f "$policy" ]; then
 # largest job this folder is meant to take, not from a typical one: 20000
 # pages is a few seconds. Needs GNU timeout, which is coreutils.
 # TIMEOUT=600
+
+# Look through in/ every so many whole seconds rather than be told. For an
+# inbox on an NFS or SMB share: a machine is told only of what it writes
+# there itself, so a file another machine uploads is never announced, and
+# waits for the next restart. A PDF is taken once its size and time have not changed on
+# three looks running. Unset is to be told, which is immediate.
+# POLL=2
 FORM
     printf '%s: wrote %s. Say what this folder is for, then start it again.\n' \
         "$0" "$policy" >&2
@@ -120,6 +132,7 @@ OUT=
 PROOF=
 LOG_FORMAT=
 TIMEOUT=
+POLL=
 cr=$(printf '\r')
 while IFS= read -r line || [ -n "$line" ]; do
     # A share edited from Windows leaves carriage returns behind.
@@ -141,10 +154,11 @@ while IFS= read -r line || [ -n "$line" ]; do
     PROOF) PROOF=$value ;;
     LOG_FORMAT) LOG_FORMAT=$value ;;
     TIMEOUT) TIMEOUT=$value ;;
+    POLL) POLL=$value ;;
     *)
         printf '%s: %s: %s is not a key of a policy.\n' \
             "$0" "$policy" "${line%%=*}" >&2
-        printf 'Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT.\n' >&2
+        printf 'Known: SCHEMA, JOB, OPTIONS, OUT, PROOF, LOG_FORMAT, TIMEOUT, POLL.\n' >&2
         exit 2
         ;;
     esac
@@ -393,11 +407,23 @@ if [ "$status" != 3 ]; then
     exit 2
 fi
 
+# How often to look through in/: a whole number of seconds, like TIMEOUT.
+# The look is what `tick` does, once a second when nothing is said; a folder
+# that polls has no fswatch, and looks every POLL seconds.
+case $POLL in
+'') interval= ;;
+*[!0-9]* | 0*)
+    say "" '%s: POLL=%s is not a whole number of seconds.' "$policy" "$POLL"
+    exit 2
+    ;;
+*) interval=$POLL ;;
+esac
+
 # The event source, looked for before anything is claimed: see
 # watch-inotify.sh. Without it the pipeline at the bottom sweeps once and
 # stops, and the folder is never watched.
-if ! command -v fswatch >/dev/null 2>&1; then
-    say "" 'there is no fswatch on the PATH this runs with, and it is\nwhat says a file has arrived. brew install fswatch.'
+if [ -z "$interval" ] && ! command -v fswatch >/dev/null 2>&1; then
+    say "" 'there is no fswatch on the PATH this runs with, and it is\nwhat says a file has arrived. brew install fswatch -- or, for an inbox\non a network share, which FSEvents cannot hear, set POLL in the policy.'
     exit 2
 fi
 
@@ -1045,9 +1071,15 @@ event() {
 # through a record throws the part away; the record is lost, which the
 # inbox listing in `tick` makes a second's delay rather than a missed file.
 {
-    fswatch -0 -x --event-flag-separator=, \
-        --event Created --event MovedTo --event Renamed --event Updated \
-        --event PlatformSpecific "$in" || :
+    # A folder that polls says nothing here, for as long as the inbox is
+    # there: the looks are the loop's, below.
+    if [ -n "$interval" ]; then
+        while [ -d "$in" ]; do sleep 1; done
+    else
+        fswatch -0 -x --event-flag-separator=, \
+            --event Created --event MovedTo --event Renamed --event Updated \
+            --event PlatformSpecific "$in" || :
+    fi
     printf 'ended\0'
 } | {
     sweep
@@ -1067,7 +1099,7 @@ event() {
         else
             failed_fast=0
         fi
-        if [ "$SECONDS" -ne "$sampled" ]; then
+        if [ $((SECONDS - sampled)) -ge "${interval:-1}" ]; then
             sampled=$SECONDS
             tick
         fi
