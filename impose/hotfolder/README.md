@@ -6,7 +6,15 @@ directory, and the two service templates that keep one running.
 | File | What it is |
 | --- | --- |
 | `watch-inotify.sh` | The watcher, on Linux, over `inotify-tools`. The commentary on the folder layout, the lock, the claim and the exit statuses is in this one. |
-| `watch-fswatch.sh` | The same watcher on macOS, over `fswatch`. It differs in two places: `settled()`, because FSEvents has no close event, and how it hears that events were dropped — a rescan FSEvents asks for, where inotify sends `q_overflow`. |
+| `watch-fswatch.sh` | The same watcher on macOS, over `fswatch`. It differs in how it knows a file is finished — FSEvents has no close event, so it lists the inbox once a second and waits for each PDF to hold still — and in how it hears that events were dropped: a rescan FSEvents asks for, where inotify sends `q_overflow`. |
+
+Both take two things beyond the event source. `POLL=SECONDS` in a folder's
+`policy.conf` drops the event source for a listing of the inbox every that
+many seconds, for an inbox on a network share that neither inotify nor
+FSEvents hears. `--once` before the folder takes what is in `in/`, waits for
+each PDF to hold still, files it and exits, `0` or `1` by whether anything
+went to `failed/`; it is for a timer rather than a service. README.md's
+watched-folder section has both.
 | `impose-folder@.service` | A systemd unit, one instance per folder: `systemctl enable --now impose-folder@a4-nup`. |
 | `impose-folder.plist` | A launchd agent, one copy per folder. |
 

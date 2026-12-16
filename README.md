@@ -1542,7 +1542,8 @@ refuse: `1` from bash and `2` from dash, measured, for the same mistake.
 ```console
 $ impose/hotfolder/watch-fswatch.sh ./a4-nup
 impose/hotfolder/watch-fswatch.sh: there is no fswatch on the PATH this runs with, and it is
-what says a file has arrived. brew install fswatch.
+what says a file has arrived. brew install fswatch -- or, for an inbox
+on a network share, which FSEvents cannot hear, set POLL in the policy.
 ```
 
 A file that is imposed but cannot then be filed — a full disk, a bucket

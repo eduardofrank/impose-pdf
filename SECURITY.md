@@ -239,9 +239,14 @@ from the largest job the folder is meant to take.
 on a folder while it imposed a file: three tasks idle — the watcher's shell,
 `inotifywait`, and the shell reading the pipe — and five at the busiest
 sample, adding a command-substitution subshell and `impose` itself, every one
-of them single-threaded. `TasksMax=32` is therefore room to spare rather than
-a tuning knob. It counts threads rather than processes, and anything under
-about six stops the folder working, so it is a number to set and leave: what
+of them single-threaded. A folder with `POLL` in its policy has no
+`inotifywait` but a looking loop, its `sleep`, and the awk that compares one
+look with the last: six processes idle and eight at the busiest of 90 samples
+while it imposed a 3000-page file, measured on macOS with the Linux watcher.
+`TasksMax=32` is therefore room to spare rather than a tuning knob. It counts
+threads rather than processes, and anything under about six stops a folder
+that listens working, and under about eight one that polls, so it is a number
+to set and leave: what
 it is there for is something in the chain starting to fork, which nothing in
 impose does.
 

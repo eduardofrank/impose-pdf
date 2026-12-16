@@ -771,8 +771,8 @@ TasksMax=32
 `MemoryMax` comes from the largest job the folder is meant to take. A
 20000-page book peaked at 412 MB, and SECURITY.md has the table. A file over
 the ceiling is killed, exits `137` and goes to `failed/` with a sentence
-naming memory as the likely cause, and the watcher keeps running. `TasksMax=32` is generous: a busy folder uses five tasks, and anything
-under about six stops it working. Then:
+naming memory as the likely cause, and the watcher keeps running. `TasksMax=32` is generous: a busy folder uses five tasks, or eight with
+`POLL`, and anything under about six (eight with `POLL`) stops it working. Then:
 
 ```bash
 sudo systemctl daemon-reload
