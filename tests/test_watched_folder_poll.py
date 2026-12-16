@@ -127,6 +127,9 @@ class TestAFolderThatPolls(WatchedFolder):
                 self.assertTrue(
                     self.until(lambda r=root: (r / "done" / "slow.pdf").exists())
                 )
+                # The line is logged after the file is filed, with nothing on
+                # disk to wait for in between.
+                time.sleep(1)
                 status, stdout, stderr = self.stopped(started)
                 self.assertEqual(status, 143, stderr)
                 self.assertIn("slow.pdf: done (0)", stdout)
