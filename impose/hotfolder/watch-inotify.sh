@@ -35,13 +35,24 @@
 # 1 is the event source ending under a folder that was running, which is
 # worth starting again. It never leaves with 0: a watcher has no way to be
 # finished, so 0 would be a folder that stopped and called it success.
+#
+# Except once. `--once` takes what is in in/, waits for each PDF to hold
+# still, files it, and leaves when nothing is left to take: for a timer or
+# cron rather than a service, a nightly batch, or a share nothing can watch.
+# Then 0 is nothing filed to failed/, and 1 is something that was.
 
 set -eu
+
+once=
+if [ "${1:-}" = --once ]; then
+    once=yes
+    shift
+fi
 
 # Asked rather than left to `${1:?}`, whose status is the shell's own: 1 from
 # bash and 2 from dash, measured, and 2 is the one this script promises.
 if [ -z "${1:-}" ]; then
-    printf 'usage: %s FOLDER\n' "$0" >&2
+    printf 'usage: %s [--once] FOLDER\n' "$0" >&2
     exit 2
 fi
 root=$1
@@ -478,6 +489,11 @@ case $POLL in
     ;;
 *) interval=$POLL ;;
 esac
+# A run that leaves when the inbox is done looks rather than listens, so that
+# it can tell when that is: once a second, unless the policy says otherwise.
+if [ -n "$once" ] && [ -z "$interval" ]; then
+    interval=1
+fi
 
 # The event source, looked for before anything is claimed. A pipeline whose
 # first command is not there still runs its second: the shell says `not
@@ -792,6 +808,10 @@ file_claimed() {
     stamp=$4
     duration=$5
     message=$6
+    filed_count=$((filed_count + 1))
+    if [ "$bucket" = failed ]; then
+        failed_count=$((failed_count + 1))
+    fi
 
     # Guarded, and this is not pedantry: `set -eu` makes an unguarded failure
     # here exit the whole script, so one file that cannot be filed -- a full
@@ -1090,13 +1110,15 @@ hidden_pdf() {
 # whole when it is made, and its create is how a folder copied into the
 # inbox announces itself. So each line carries its events, then a slash,
 # then the name -- a slash being the one character neither can contain.
+filed_count=0
+failed_count=0
 read_events() {
     sweep
     # `IFS=`, or `read` trims the name: ` cover.pdf`, with the space a
     # careless rename leaves, was looked for as `cover.pdf`, not found,
     # and left in the inbox until the next restart swept it (measured).
     while IFS= read -r line; do
-        owned || return 2
+        owned || break
         events=${line%%/*}
         name=${line#*/}
         case ,$events, in
@@ -1110,10 +1132,29 @@ read_events() {
             fi
             ;;
         *,CREATE,*) ;;
+        *,ONCE,*)
+            if [ "$failed_count" -gt 0 ]; then
+                say "" 'nothing is left in %s to take, so this run is over: %s filed, %s of them to failed/.' \
+                    "$in" "$filed_count" "$failed_count"
+                return 1
+            fi
+            say "" 'nothing is left in %s to take, so this run is over: %s filed.' \
+                "$in" "$filed_count"
+            return 0
+            ;;
         *) handle "$name" || true ;;
         esac
     done
-    return 2
+    # A run with --once that did not get to the end of the inbox says why
+    # here, and fails, because what follows the pipeline is not reached.
+    if [ -n "$once" ]; then
+        if owned; then
+            say "" 'the inbox %s went away before this run got through it.' "$in"
+        else
+            say "" '%s is held by another watcher now, so this one is leaving.' "$root"
+        fi
+        return 1
+    fi
 }
 
 # The event source for a folder that polls: a listing of in/ every POLL
@@ -1137,7 +1178,13 @@ poll_inbox() {
             # and costs nothing; the rest are still listed.
             listing "$@" 2>/dev/null || :
         fi
-        printf '/\n'
+        # Leave when nobody is reading: after `--once` is done, or the reader
+        # gone. SIGPIPE would end this loop, but systemd ignores it by
+        # default, and then only the failed write says so. Without this
+        # check, measured with the signal ignored: `set -e` ends the loop
+        # with `printf: write error: Broken pipe` in the log; and in a
+        # pipeline run with `set -e` off, the once-through run never ended.
+        printf '/\n' 2>/dev/null || return 0
         sleep "$interval"
     done
 }
@@ -1148,12 +1195,22 @@ poll_inbox() {
 # event there either -- and not again unless it changes or goes and comes
 # back. A directory is announced once while it stays. Nothing else is: the
 # sweep names the rest at each start, as it does for inotify.
+#
+# With --once, a look that finds no PDF still waiting to hold still ends
+# with `ONCE/`, which no name can be, and that is the last line: everything
+# announced before it is in the pipe ahead of it, so the reader files all of
+# it first.
 sift() {
-    awk -v settle=3 '
+    awk -v settle=3 -v once="$once" '
     $0 == "/" {
         for (n in key) if (!(n in present)) { delete key[n]; delete held[n]; delete sent[n] }
         for (n in folder) if (!(n in present)) delete folder[n]
         split("", present)
+        if (once != "") {
+            waiting = 0
+            for (n in key) if (!(n in sent)) waiting++
+            if (waiting == 0) { print "ONCE/"; fflush(); exit }
+        }
         fflush()
         next
     }
@@ -1181,13 +1238,19 @@ sift() {
     }'
 }
 
-# The reader comes back only when its events stop, and with a status that
-# says so; what that means is said below.
+# No `||` after either pipeline, whatever its status: a command followed by
+# one is a command the shell runs with `set -e` switched off, all the way
+# down, reader included. A run with --once comes back 0 only when it is over
+# and nothing went to failed/; any other ending it has already said, and
+# `set -e` leaves with the 1.
 if [ -n "$interval" ]; then
-    poll_inbox | sift | read_events || :
+    poll_inbox | sift | read_events
 else
     inotifywait -m -q -e close_write -e moved_to -e create -e q_overflow \
-        --format '%e/%f' "$in" | read_events || :
+        --format '%e/%f' "$in" | read_events
+fi
+if [ -n "$once" ]; then
+    exit 0
 fi
 
 # Reached only when the pipeline has ended, and the only way it ends is the

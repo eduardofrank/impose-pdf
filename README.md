@@ -1054,6 +1054,30 @@ in six pieces a second apart: taken at the end, `done (0)`; with the rule
 taken out, taken half-written and refused. Unset is to be told, which is
 immediate, and the right thing for an inbox on a local disk.
 
+**Once through, for a timer rather than a service.** A watcher has no way to
+be finished, so it never leaves with `0`. Given `--once` before the folder,
+either script does what a start does — the lock, `work/` finished, the
+inbox swept — and then waits for each PDF in `in/` to hold still, files it,
+and leaves when nothing is left waiting:
+
+```console
+$ impose/hotfolder/watch-inotify.sh --once ./a4-nup
+notes.pdf: rejected (3)
+ready.pdf: done (0)
+slow.pdf: done (0)
+impose/hotfolder/watch-inotify.sh: nothing is left in ./a4-nup/in to take, so this run is over: 3 filed.
+```
+
+`0` when nothing went to `failed/`, `1` when something did — a rejection is
+the customer's to fix, not a run that failed — and `2` for a refusal to
+start, as always. It looks rather than listens, once a second or every
+`POLL`, so it needs neither inotifywait nor fswatch, and a file still being
+written when it starts is waited for rather than taken: tested with one
+written in six pieces a second apart, `done (0)` and the run still `0`.
+That run, with `slow.pdf` finished two seconds in, took 6.7 seconds; on an
+empty inbox, 1.2. It is for a cron job or a systemd timer on a folder
+nobody watches all day.
+
 Starting a folder that has no `policy.conf` writes a commented one and stops:
 
 ```console
@@ -2565,6 +2589,7 @@ mine = custom("mine", sheet="SRA3", margins=Insets(
 | ✅ | Only an ordinary file is taken — any spelling of `.pdf`, and never a link or a pipe under that name |
 | ✅ | `TIMEOUT` — a limit on one run, so one file cannot stop a folder |
 | ✅ | `POLL` — an inbox on a network share, looked through rather than listened to |
+| ✅ | `--once` — a folder emptied by a timer: what is there filed, then leave with a status |
 | ✅ | The macOS watcher run for real — the live suite against `fswatch` in CI, and a rename into the folder heard |
 | ✅ | A lock that knows its holder — the start time and, on Linux, the boot beside the pid, so another user's watcher or a pid that came round again cannot take a live folder |
 | ✅ | A timed-out file says so — a sentence beside it for `124`, and for the `137` of a run that would not stop |
@@ -2731,12 +2756,13 @@ shellcheck impose/hotfolder/*.sh tests/shell/*.sh
 bats tests/shell
 ```
 
-1031 tests today, no system libraries, about seventy seconds.
-Forty-six of them run the reference watchers in `impose/hotfolder/`, and
-they are most of that time — 59 to 60 seconds over two runs, nearly all of
-it waiting on a clock: two tests of nine seconds each drive the macOS
-watcher while it watches files settle, and two more, twenty seconds
-between them, start folders that poll and wait for them to look three
+1034 tests today, no system libraries, about eighty-five seconds.
+Forty-nine of them run the reference watchers in `impose/hotfolder/`, and
+they are nearly all of that time — 79.6 to 80.0 seconds over two runs,
+most of it waiting on a clock: two tests of nine seconds each drive the
+macOS watcher while it watches files settle, and the six in
+`tests/test_watched_folder_poll.py`, about forty seconds between them,
+start folders that poll or run `--once` and wait for them to look three
 times. They want a shell and `impose` on the
 PATH, and say so by skipping where either is missing; the rest are the
 library. The suite asserts

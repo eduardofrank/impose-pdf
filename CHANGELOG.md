@@ -38,6 +38,9 @@ refusals, the options, and the watchers' buckets and log lines.
   inotify does not hear a file another machine uploads. The
   folder looks through `in/` that often instead, takes a PDF once it has
   held still for three looks, and needs no inotifywait or fswatch.
+- `--once` before the folder: take what is in `in/`, wait for each PDF to
+  hold still, file it, and leave — `0` when nothing went to `failed/`, `1`
+  when something did. For cron or a systemd timer rather than a service.
 
 ## 0.4.0 — 2026-12-02
 

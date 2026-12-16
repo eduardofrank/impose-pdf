@@ -551,6 +551,22 @@ A writer-lock refusal leaves only that lock behind. The watcher releases
 `.watcher.lock` on its way out at exit `2`, measured, so in that case step 3
 has nothing to remove.
 
+**A folder that is not a service: `--once`.** Either watcher, given
+`--once` before the folder, takes what is in `in/`, waits for each PDF to
+hold still for three looks a second apart (or `POLL` apart), files it, and
+leaves — `0` when nothing went to `failed/`, `1` when something did, with a
+line saying how many were filed. It takes the folder's lock like a service
+does, so a once-through run on a folder that is already being watched is
+refused at `2`; run one or the other. It needs neither inotifywait nor
+fswatch. For a nightly batch, or an inbox on a share that a timer empties:
+
+```
+# crontab of the folder's user: at two in the morning, and the line in the mail
+0 2 * * * /usr/local/bin/impose-watch --once /srv/impose/a4-nup
+```
+
+That crontab line has not been run here; the run it makes is tested.
+
 ## Adding a folder
 
 Seven steps. Every transcript below was measured on a real folder, bar the

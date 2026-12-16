@@ -30,14 +30,22 @@
 # Exit 2 is this script refusing to start, and nothing else is: the folder is
 # not set up, and starting it again changes nothing until that is fixed. Exit
 # 1 is the event source ending under a folder that was running. It never
-# leaves with 0, which launchd is told means there is nothing to restart.
+# leaves with 0, which launchd is told means there is nothing to restart --
+# except with `--once`, which takes what is in in/ and leaves, 0 when
+# nothing went to failed/ and 1 when something did: see watch-inotify.sh.
 
 set -eu
+
+once=
+if [ "${1:-}" = --once ]; then
+    once=yes
+    shift
+fi
 
 # Asked rather than left to `${1:?}`, whose status is the shell's and is 1
 # under bash: see watch-inotify.sh.
 if [ -z "${1:-}" ]; then
-    printf 'usage: %s FOLDER\n' "$0" >&2
+    printf 'usage: %s [--once] FOLDER\n' "$0" >&2
     exit 2
 fi
 root=$1
@@ -422,7 +430,7 @@ esac
 # The event source, looked for before anything is claimed: see
 # watch-inotify.sh. Without it the pipeline at the bottom sweeps once and
 # stops, and the folder is never watched.
-if [ -z "$interval" ] && ! command -v fswatch >/dev/null 2>&1; then
+if [ -z "$interval" ] && [ -z "$once" ] && ! command -v fswatch >/dev/null 2>&1; then
     say "" 'there is no fswatch on the PATH this runs with, and it is\nwhat says a file has arrived. brew install fswatch -- or, for an inbox\non a network share, which FSEvents cannot hear, set POLL in the policy.'
     exit 2
 fi
@@ -752,9 +760,15 @@ impose_claimed() {
 }
 
 # File a claimed name into its bucket and log it: see watch-inotify.sh.
+filed_count=0
+failed_count=0
 file_claimed() {
     local name=$1 bucket=$2 status=$3 stamp=$4 duration=$5 message=$6
     local filed tries suffix
+    filed_count=$((filed_count + 1))
+    if [ "$bucket" = failed ]; then
+        failed_count=$((failed_count + 1))
+    fi
 
     # Guarded, and this is not pedantry: `set -eu` makes an unguarded failure
     # here exit the whole script, so one file that cannot be filed -- a full
@@ -1058,6 +1072,30 @@ event() {
         ;;
     esac
 }
+
+# A run with --once has no event source: it sweeps, which puts every PDF in
+# the inbox into the wait, and looks again every second -- or every POLL --
+# until nothing is waiting, taking what has held still as it goes and
+# anything that arrives meanwhile with it.
+if [ -n "$once" ]; then
+    sweep
+    while owned && [ "$waiting_count" -gt 0 ]; do
+        sleep "${interval:-1}"
+        tick
+    done
+    if ! owned; then
+        say "" '%s is held by another watcher now, so this one is leaving.' "$root"
+        exit 1
+    fi
+    if [ "$failed_count" -gt 0 ]; then
+        say "" 'nothing is left in %s to take, so this run is over: %s filed, %s of them to failed/.' \
+            "$in" "$filed_count" "$failed_count"
+        exit 1
+    fi
+    say "" 'nothing is left in %s to take, so this run is over: %s filed.' \
+        "$in" "$filed_count"
+    exit 0
+fi
 
 # The loop wakes once a second whether or not anything happened, so that
 # `tick` can sample what is waiting: `read -t 1`. Two things about bash 3.2,

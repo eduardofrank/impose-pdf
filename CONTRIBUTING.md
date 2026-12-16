@@ -163,9 +163,10 @@ a source that exits never reports an event; the few tests there that need one
 hand the script a stub of a few lines that prints the events the test needs.
 The locks — who holds a folder, who holds an outbox — are tested in
 `tests/test_watched_folder_locks.py`, split out when the file reached
-pylint's line cap. A folder that polls needs no event source at all, so
-`tests/test_watched_folder_poll.py` runs both watchers live, as a service
-would, and stops them the way one is stopped.
+pylint's line cap. A folder that polls, or runs `--once`, needs no event
+source at all, so `tests/test_watched_folder_poll.py` runs both watchers
+live, as a service or a timer would, and stops them the way one is
+stopped.
 
 `tests/shell/watch-inotify.bats` reaches it, by doing what a shop does: start
 the watcher on a folder, hand it a PDF while it is running, and read the
