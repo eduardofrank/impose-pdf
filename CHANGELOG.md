@@ -47,6 +47,8 @@ refusals, the options, and the watchers' buckets and log lines.
 - `media/installing-impose-on-linux.mp4`: the Linux half of INSTALL.md
   as a four-minute animation, from a bare machine to a folder under
   systemd, with the share and cron variants and the failures on the way.
+- `media/installing-impose-on-gentoo.mp4`: the same for Gentoo on a
+  systemd profile, with `emerge` and Gentoo's own Python rules.
 
 ## 0.4.0 — 2026-12-02
 
