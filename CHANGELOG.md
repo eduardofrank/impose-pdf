@@ -44,6 +44,9 @@ refusals, the options, and the watchers' buckets and log lines.
 - INSTALL.md: installing the command from a tag or a checkout, and a
   watched folder under systemd, under launchd, on a network share or from
   cron, with what each failure on the way looks like.
+- `media/installing-impose-on-linux.mp4`: the Linux half of INSTALL.md
+  as a four-minute animation, from a bare machine to a folder under
+  systemd, with the share and cron variants and the failures on the way.
 
 ## 0.4.0 — 2026-12-02
 
