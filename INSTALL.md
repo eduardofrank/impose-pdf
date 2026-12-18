@@ -25,6 +25,20 @@ systemd, so those commands come from the unit file and from
 measured on systemd 255; [README.md](README.md#one-folder-one-service) has
 those measurements.
 
+**To watch it first.** Two animations walk through the Linux half of this
+guide, from a bare machine to a folder running under systemd, with the share
+and cron variants and the failures you might meet on the way. Neither has
+sound, and each runs about four minutes:
+
+- [Installing impose on Linux](media/installing-impose-on-linux.mp4), with
+  Debian's `apt`. This is sections 1 to 3, 5, 7 and 8 of this guide, in the
+  same order.
+- [Installing impose on Gentoo](media/installing-impose-on-gentoo.mp4), with
+  `emerge`, on a systemd profile. Gentoo's default init system is OpenRC, and
+  impose ships no OpenRC script, so on OpenRC the command half applies as
+  shown and a folder runs from cron with `--once`. The Gentoo commands in it
+  follow Gentoo's package names and were not run on a Gentoo machine.
+
 ---
 
 ## 1. What you need

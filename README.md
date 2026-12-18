@@ -2380,7 +2380,11 @@ pip install impose-pdf
 source](#from-source) — same result, and it works today.
 [INSTALL.md](INSTALL.md) is the whole procedure, step by step: the command
 from a version tag, then a watched folder under systemd or launchd, with
-what each failure on the way looks like. The current version is
+what each failure on the way looks like. Its Linux half is also two
+four-minute animations, without sound:
+[Linux with apt](media/installing-impose-on-linux.mp4) and
+[Gentoo with emerge](media/installing-impose-on-gentoo.mp4), the second
+on a systemd profile. The current version is
 0.4.0; `impose --version` says which one an install is, and
 [CHANGELOG.md](CHANGELOG.md) says what changed between two of them.
 
