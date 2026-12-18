@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Installing impose on Linux</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=block">
+<style>
+:root {
+  --night: #14202B; --night2: #0D161E; --paper: #F4F1EA; --paper2: #E8E2D4;
+  --ink: #14202B; --body: #3E4C59; --amber: #E8A33D; --amber-ink: #8A4F08;
+  --term-text: #E6E1D6; --term-dim: #93A5B3; --done: #2E6F5E; --fail: #A23B2A;
+  --line: #C9C0AE;
+}
+html, body { margin: 0; background: #0D161E; }
+body { font-family: 'IBM Plex Sans', Arial, sans-serif; color: var(--ink); }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0D161E; }
+#bar { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--amber); width: 0; z-index: 10; }
+
+.scene {
+  position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  box-sizing: border-box; padding: 128px 128px 160px;
+  background: var(--paper); display: flex; flex-direction: column; gap: 40px;
+  visibility: hidden;
+}
+.scene.alt { background: var(--paper2); }
+.scene.dark { background: var(--night); color: var(--paper); }
+
+h1 { font-size: 120px; font-weight: 600; line-height: 1.02; margin: 0; }
+h2 { font-size: 72px; font-weight: 600; line-height: 1.08; margin: 0; color: var(--ink); }
+.dark h2 { color: var(--paper); }
+h3 { font-size: 40px; font-weight: 600; line-height: 1.15; margin: 0; }
+.head { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 600;
+  letter-spacing: 2px; text-transform: uppercase; color: var(--amber-ink); margin: 0; }
+.dark .eyebrow { color: var(--amber); }
+.lead { font-size: 40px; line-height: 1.3; color: var(--body); margin: 0; }
+.dark .lead { color: #BFD0D8; }
+.body { font-size: 30px; line-height: 1.45; color: var(--body); margin: 0; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+/* What is typed must look like what is typed: no -> arrows or >= signs. */
+* { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.card .mono { white-space: nowrap; }
+
+.term { box-sizing: border-box; background: var(--night); border-radius: 16px;
+  padding: 36px 44px; display: flex; flex-direction: column; gap: 4px; }
+.dark .term { background: var(--night2); }
+.term p { font-family: 'JetBrains Mono', monospace; font-size: 28px; line-height: 1.5;
+  color: var(--term-text); margin: 0; white-space: pre; min-height: 42px; }
+.term .c { color: var(--term-dim); }
+.term .out { color: #BFD8D5; }
+.term .hot { color: var(--amber); }
+.cursor .tx::after { content: ''; display: inline-block; width: 0.6em; height: 1.15em;
+  background: var(--amber); vertical-align: -0.22em; margin-left: 2px; }
+
+.row { display: flex; gap: 32px; }
+.card { box-sizing: border-box; flex: 1; background: #FBF9F4; border: 2px solid var(--line);
+  border-radius: 16px; padding: 32px 36px; display: flex; flex-direction: column; gap: 14px; }
+.alt .card { background: var(--paper); }
+.card .k { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 600;
+  color: var(--amber-ink); margin: 0; }
+.card .t { font-size: 30px; line-height: 1.35; color: var(--body); margin: 0; }
+.card h3 { color: var(--ink); }
+
+.split { display: flex; gap: 56px; align-items: flex-start; }
+.split .words { width: 560px; display: flex; flex-direction: column; gap: 28px; }
+.split .term { flex: 1; }
+
+.note { box-sizing: border-box; border-left: 6px solid var(--amber); padding: 4px 0 4px 28px;
+  font-size: 28px; line-height: 1.45; color: var(--body); margin: 0; }
+
+table { width: 100%; font-size: 28px; color: var(--ink); border-collapse: collapse; }
+table.small { font-size: 24px; }
+th, td { text-align: left; vertical-align: top; padding: 0.42em 0.6em; border-bottom: 1px solid var(--line); }
+th { border-bottom: 2px solid var(--ink); }
+
+.foot { position: absolute; left: 128px; bottom: 64px; width: 1664px; display: flex; justify-content: space-between; }
+.foot p { font-family: 'JetBrains Mono', monospace; font-size: 24px; color: var(--body); margin: 0; }
+.dark .foot p { color: var(--term-dim); }
+
+.flow { position: relative; width: 1664px; height: 390px; }
+.flow svg { position: absolute; left: 0; top: 0; }
+.box { position: absolute; box-sizing: border-box; background: #FBF9F4; border: 2px solid var(--line);
+  border-radius: 14px; padding: 14px 24px; }
+.box .n { font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 600; color: var(--ink); margin: 0; }
+.box .d { font-size: 24px; color: var(--body); margin: 0; }
+.box.good { border-color: var(--done); }
+.box.bad { border-color: var(--fail); }
+.box.line { display: flex; align-items: center; gap: 20px; }
+.chip { position: absolute; box-sizing: border-box; width: 200px; height: 56px; background: var(--amber);
+  border-radius: 28px; display: flex; align-items: center; justify-content: center; }
+.chip p { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 600; color: var(--ink); margin: 0; }
+
+.steps { display: flex; gap: 24px; align-items: stretch; }
+.step { box-sizing: border-box; flex: 1; border-top: 8px solid var(--line); padding: 24px 0 0;
+  display: flex; flex-direction: column; gap: 10px; }
+.step.on { border-top-color: var(--amber); }
+.step .k { font-family: 'JetBrains Mono', monospace; font-size: 40px; font-weight: 600; color: var(--ink); margin: 0; }
+.step .t { font-size: 28px; line-height: 1.35; color: var(--body); margin: 0; }
+
+.status { display: flex; gap: 24px; }
+.status .card { gap: 8px; }
+.status .big { font-family: 'JetBrains Mono', monospace; font-size: 72px; font-weight: 600; line-height: 1; color: var(--ink); margin: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1 cover -->
+<section class="scene dark">
+<div class="head" data-k="in"><p class="eyebrow">impose · Linux</p><h1>Installing impose<br>on Linux</h1></div>
+<p class="lead" data-k="in" style="width:1240px">From a bare machine to a folder that imposes every PDF dropped into it, under systemd.</p>
+<div class="term" data-k="in" style="width:1240px; margin-top:24px">
+<p class="c" data-k="show" data-adv="0.4"># ten steps later, in the journal:</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">journalctl -fu impose-folder@a4-nup</span></p>
+<p class="out" data-k="show">book.pdf: done (0)</p>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 2 map -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">The route</p><h2>Two halves, in this order</h2></div>
+<div data-k="in" style="display:flex; flex-direction:column; gap:20px">
+<p class="body"><b>The command</b>, once per machine. Enough on its own if nobody needs a watched folder.</p>
+<div class="row" style="gap:20px">
+<div class="card" data-k="in" data-adv="0.2" style="padding:24px 28px"><p class="k">1</p><p class="t">Python and a venv of its own</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:24px 28px"><p class="k">2</p><p class="t">impose, from a version tag</p></div>
+<div class="card" data-k="in" data-adv="0.6" style="padding:24px 28px"><p class="k">3</p><p class="t">Check that it runs</p></div>
+</div></div>
+<div data-k="in" style="display:flex; flex-direction:column; gap:20px">
+<p class="body"><b>The watched folder</b>, under systemd. Steps 4, 5 and 9 once per machine; the rest once per folder.</p>
+<div class="row" style="gap:16px">
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">4</p><p class="t">inotify-tools and a user</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">5</p><p class="t">The watcher script</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">6</p><p class="t">The folder</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">7</p><p class="t">Its policy</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">8</p><p class="t">Try it by hand</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">9</p><p class="t">The unit</p></div>
+<div class="card" data-k="in" data-adv="0.2" style="padding:20px 22px"><p class="k">10</p><p class="t">Enable it</p></div>
+</div></div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 3 needs -->
+<section class="scene alt">
+<div class="head" data-k="in"><p class="eyebrow">Before you start</p><h2>What the machine needs</h2></div>
+<table data-k="in">
+<tr><th style="width:24%">What</th><th style="width:38%">For</th><th style="width:38%">How</th></tr>
+<tr><td><b>Python 3.10 to 3.14</b></td><td>everything; CI tests all five</td><td class="mono">python3 --version</td></tr>
+<tr><td><b>python3-venv</b></td><td>the virtual environment</td><td class="mono">apt install python3-venv</td></tr>
+<tr><td><b>git</b></td><td>installing from a version tag</td><td class="mono">apt install git</td></tr>
+<tr><td><b>inotify-tools</b></td><td>the watcher hearing a file arrive</td><td class="mono">apt install inotify-tools</td></tr>
+<tr><td><b>GNU timeout</b></td><td>only a policy that sets TIMEOUT</td><td>in coreutils, already there</td></tr>
+</table>
+<p class="note" data-k="in">Nothing else: no Ghostscript, no QPDF headers, no compiler, no fonts. And impose is <b>not on PyPI</b>, so <span class="mono">pip install impose-pdf</span> finds nothing; it installs from GitHub.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 4 python -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 1 of 10 · the command</p><h2>Python, and a venv of its own</h2></div>
+<div class="split">
+<div class="words" data-k="in">
+<p class="body">The service will point at this environment by its path, so put it somewhere that outlives whoever installed it.</p>
+<p class="body">The unit already expects <span class="mono">/opt/impose</span>. Use another place and you change it there too.</p>
+</div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.4"># must say 3.10 or newer</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">python3 --version</span></p>
+<p class="c" data-k="show" data-adv="0.4"># Debian and Ubuntu: venv is its own package</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo apt install python3-venv git</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo python3 -m venv /opt/impose/.venv</span></p>
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo /opt/impose/.venv/bin/pip install \</span></p>
+<p data-k="type"><span class="tx">      --upgrade pip</span></p>
+</div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 5 install -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 2 of 10 · the command</p><h2>impose, from a version tag</h2></div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.5"># a production folder runs a version somebody chose: pin the tag</p>
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo /opt/impose/.venv/bin/pip install \</span></p>
+<p data-k="type"><span class="tx">    "git+https://github.com/eduardofrank/impose-pdf.git@v0.4.0"</span></p>
+<p class="c" data-k="show" data-adv="0.5"># or from a checkout, to read the code before installing it</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">git clone https://github.com/eduardofrank/impose-pdf.git</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">cd impose-pdf &amp;&amp; git checkout v0.4.0</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo /opt/impose/.venv/bin/pip install .</span></p>
+<p class="c" data-k="show" data-adv="0.5"># then put the two commands on your own PATH</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo ln -s /opt/impose/.venv/bin/impose /usr/local/bin/</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo ln -s /opt/impose/.venv/bin/impose-hotfolder /usr/local/bin/</span></p>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 6 check -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 3 of 10 · the command</p><h2>Check that it runs</h2></div>
+<div class="term" data-k="in">
+<p data-k="type"><span class="hot">$</span> <span class="tx">impose --version</span></p>
+<p class="out" data-k="show" data-adv="0.6">impose 0.4.0</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">impose fit 90mmx55mm -n 500</span></p>
+<p class="out" data-k="show">90 × 55 mm on indigo-5000, imageable 310 × 450 mm</p>
+<p class="out" data-k="show">  21 up, 3 × 7 upright, form 278 × 409 mm  -&gt;  24 sheet(s), 4 wasted   <span class="hot">&lt;- run this</span></p>
+<p class="out" data-k="show" data-adv="0.8">  20 up, 5 × 4 turned, form 291 × 372 mm  -&gt;  25 sheet(s), 0 wasted</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">impose nup brochure.pdf -o sheets.pdf --up 2x2</span></p>
+</div>
+<p class="note" data-k="in"><span class="mono">impose fit</span> needs no input file, so it proves impose and pikepdf both load. Then impose one of your own files with the options you mean to use, and look at the sheets.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 7 part two -->
+<section class="scene" style="background:#E8A33D; justify-content:center">
+<p class="eyebrow" data-k="in" style="color:#14202B">Part two · steps 4 to 10</p>
+<h1 data-k="in" style="color:#14202B">The watched folder</h1>
+<p class="lead" data-k="in" style="color:#14202B; width:1380px">A script that imposes every PDF dropped into a directory, and a systemd unit that keeps it running. Both ship inside the package; you read them, then copy them into place.</p>
+<div class="foot"><p style="color:#14202B">Installing impose on Linux</p></div>
+</section>
+
+<!-- 8 layout -->
+<section class="scene alt">
+<div class="head" data-k="in"><p class="eyebrow">The watched folder · where things go</p><h2>Three things, three places</h2></div>
+<div style="display:flex; flex-direction:column; gap:20px">
+<div class="card" data-k="in" style="flex-direction:row; align-items:center; gap:32px"><h3 style="width:300px">The watcher</h3><p class="mono" style="flex:1; font-size:30px; margin:0">/usr/local/libexec/impose-watch</p><p class="t" style="width:300px">one per machine</p></div>
+<div class="card" data-k="in" style="flex-direction:row; align-items:center; gap:32px"><h3 style="width:300px">The unit</h3><p class="mono" style="flex:1; font-size:30px; margin:0">/etc/systemd/system/impose-folder@.service</p><p class="t" style="width:300px">one template; an instance per folder</p></div>
+<div class="card" data-k="in" style="flex-direction:row; align-items:center; gap:32px"><h3 style="width:300px">The folder</h3><p class="mono" style="flex:1; font-size:30px; margin:0">/srv/impose/a4-nup</p><p class="t" style="width:300px">one per kind of job</p></div>
+</div>
+<p class="note" data-k="in">These are the paths the shipped unit already names. Other places work, but then you change them in the unit too. <span class="mono">impose-hotfolder</span> lists the four files that ship with impose; <span class="mono">--path NAME</span> prints one.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 9 deps -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 4 of 10 · once per machine</p><h2>The event source, and a user</h2></div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.5"># what tells the watcher a file has arrived (dnf on Fedora and RHEL)</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo apt install inotify-tools</span></p>
+<p class="c" data-k="show" data-adv="0.5"># the user every folder’s service runs as</p>
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo useradd --system --no-create-home \</span></p>
+<p data-k="type"><span class="tx">    --shell /usr/sbin/nologin impose</span></p>
+</div>
+<div class="row">
+<div class="card" data-k="in"><h3>Inbox on a network share?</h3><p class="t">inotify cannot hear another machine’s writes. Such a folder sets <span class="mono">POLL</span> and needs no inotify-tools.</p></div>
+<div class="card" data-k="in"><h3>Files from outside the shop?</h3><p class="t">That folder gets a user of its own. RUNNING.md, “A hardened inbox”, has the four extra steps.</p></div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 10 watcher -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 5 of 10 · once per machine</p><h2>The watcher script</h2></div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.5"># sudo has a PATH of its own, so name impose-hotfolder by its full path</p>
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo install -m 755 \</span></p>
+<p data-k="type" data-adv="0.05"><span class="tx">    "$(/opt/impose/.venv/bin/impose-hotfolder --path watch-inotify.sh)" \</span></p>
+<p data-k="type"><span class="tx">    /usr/local/libexec/impose-watch</span></p>
+</div>
+<div class="row">
+<div class="card" data-k="in"><p class="k">ONE COPY</p><p class="t">Serves every folder on the machine, under the one name the unit and a crontab both expect.</p></div>
+<div class="card" data-k="in"><p class="k">READ IT FIRST</p><p class="t">It is a worked example, commented throughout for exactly that reading.</p></div>
+<div class="card" data-k="in"><p class="k">TO CHANGE IT</p><p class="t"><span class="mono">impose-hotfolder --install DIR</span> copies all four files to edit.</p></div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 11 folder -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 6 of 10 · once per folder</p><h2>The folder writes its own form</h2></div>
+<div class="term" data-k="in">
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo mkdir -p /srv/impose/a4-nup</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo chown impose:impose /srv/impose/a4-nup</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo -u impose /usr/local/libexec/impose-watch /srv/impose/a4-nup</span></p>
+<p class="out" data-k="show" data-adv="0.05">impose-watch: wrote /srv/impose/a4-nup/policy.conf. Say what this folder is</p>
+<p class="out" data-k="show" data-adv="0.6">for, then start it again.</p>
+</div>
+<div class="row">
+<div class="card" data-k="in"><h3>It will not guess</h3><p class="t">With no policy, the first start writes a commented <span class="mono">policy.conf</span> listing every key, and stops with exit 2.</p></div>
+<div class="card" data-k="in"><h3>Nothing imposed yet</h3><p class="t">Writing the form needs no impose on the PATH, and touches no file.</p></div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 12 policy -->
+<section class="scene alt">
+<div class="head" data-k="in"><p class="eyebrow">Step 7 of 10 · once per folder</p><h2>Say what the folder is for</h2></div>
+<div class="split">
+<div class="term" data-k="in" style="flex:none; width:700px">
+<p class="c" data-k="show" data-adv="0.4"># /srv/impose/a4-nup/policy.conf</p>
+<p data-k="type"><span class="tx">SCHEMA=nup</span></p>
+<p data-k="type"><span class="tx">OPTIONS=--up 2x2 --expect-size A4</span></p>
+<p data-k="type"><span class="tx">PROOF=proof</span></p>
+</div>
+<table class="small" data-k="in" style="flex:1">
+<tr><th style="width:34%">Key</th><th>What it says</th></tr>
+<tr><td><b>SCHEMA</b> or <b>JOB</b></td><td>a schema and its options, or a stored job; one, never both</td></tr>
+<tr><td><b>OPTIONS</b></td><td>the options every file is imposed with</td></tr>
+<tr><td><b>OUT</b></td><td>where press files go; out/ unless set</td></tr>
+<tr><td><b>PROOF</b></td><td>where proofs go; none unless set</td></tr>
+<tr><td><b>LOG_FORMAT</b></td><td>json for one object per file</td></tr>
+<tr><td><b>TIMEOUT</b></td><td>seconds before a run is stopped</td></tr>
+<tr><td><b>POLL</b></td><td>look every N seconds, for a share</td></tr>
+</table>
+</div>
+<p class="note" data-k="in">Sending press files to a RIP? Give the folder its own directory under the RIP’s inbox: <span class="mono">OUT=/srv/rip/in/a4-nup</span>, never the inbox itself.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 13 try -->
+<section class="scene" data-hold="4">
+<div class="head" data-k="in"><p class="eyebrow">Step 8 of 10 · once per folder</p><h2>Try it by hand, as the service will</h2></div>
+<div class="term" data-k="in">
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo -u impose env PATH=/opt/impose/.venv/bin:/usr/bin:/bin \</span></p>
+<p data-k="type"><span class="tx">    /usr/local/libexec/impose-watch /srv/impose/a4-nup</span></p>
+<p class="out" data-k="show" data-after="chip1">book.pdf: done (0)</p>
+</div>
+<div class="flow" data-k="in">
+<svg width="1664" height="390" viewBox="0 0 1664 390">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#8C8473"/></marker></defs>
+<g stroke="#8C8473" stroke-width="3" fill="none" marker-end="url(#ah)">
+<line x1="362" y1="195" x2="556" y2="195"/>
+<line x1="922" y1="195" x2="1116" y2="45"/>
+<line x1="922" y1="195" x2="1116" y2="145" stroke="#2E6F5E"/>
+<line x1="922" y1="195" x2="1116" y2="245" stroke-dasharray="10 8"/>
+<line x1="922" y1="195" x2="1116" y2="345" stroke-dasharray="10 8"/>
+</g>
+</svg>
+<div class="box" style="left:0; top:110px; width:360px; height:170px"><p class="n">in/</p><p class="d">drop PDFs here</p></div>
+<div class="box" id="workbox" style="left:560px; top:110px; width:360px; height:170px"><p class="n">work/</p><p class="d">claimed, being imposed</p></div>
+<div class="box line" style="left:1120px; top:0; width:544px; height:90px"><p class="n">out/</p><p class="d">the press file</p></div>
+<div class="box line good" id="donebox" style="left:1120px; top:100px; width:544px; height:90px"><p class="n">done/</p><p class="d">the source, filed</p></div>
+<div class="box line" style="left:1120px; top:200px; width:544px; height:90px"><p class="n">rejected/</p><p class="d">not this job</p></div>
+<div class="box line bad" style="left:1120px; top:300px; width:544px; height:90px"><p class="n">failed/</p><p class="d">the machine’s fault</p></div>
+<div class="chip" id="chip1" data-k="chip" style="left:1440px; top:117px"><p>book.pdf</p></div>
+<div class="chip" data-k="in" style="left:1440px; top:17px"><p>book.pdf</p></div>
+<p class="body" data-k="in" style="position:absolute; left:0; top:310px; width:900px; font-size:26px">Ctrl-C stops it and frees the folder’s lock (exit 130), so the service can take over.</p>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 14 unit -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 9 of 10 · once per machine</p><h2>The unit, and its three lines</h2></div>
+<div class="term" data-k="in">
+<p data-k="type" data-adv="0.05"><span class="hot">$</span> <span class="tx">sudo install -m 644 \</span></p>
+<p data-k="type" data-adv="0.05"><span class="tx">    "$(/opt/impose/.venv/bin/impose-hotfolder --path impose-folder@.service)" \</span></p>
+<p data-k="type"><span class="tx">    /etc/systemd/system/</span></p>
+</div>
+<table class="small" data-k="in">
+<tr><th style="width:22%">Line</th><th style="width:43%">Shipped as</th><th style="width:35%">Change it when</th></tr>
+<tr><td><b>ExecStart=</b></td><td class="mono">/usr/local/libexec/impose-watch /srv/impose/%i</td><td>the watcher or the folders live elsewhere</td></tr>
+<tr><td><b>Environment=PATH=</b></td><td class="mono">/opt/impose/.venv/bin:/usr/local/bin:/usr/bin:/bin</td><td>impose is installed elsewhere</td></tr>
+<tr><td><b>ReadWritePaths=</b></td><td class="mono">/srv/impose/%i</td><td>OUT or PROOF point outside the folder: add them, or every file fails at 4</td></tr>
+</table>
+<p class="note" data-k="in">Moved the folders? Change <span class="mono">RequiresMountsFor=</span> to match. Everything else in the unit is written to be left alone.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 15 enable -->
+<section class="scene">
+<div class="head" data-k="in"><p class="eyebrow">Step 10 of 10 · once per folder</p><h2>Enable it, and watch the journal</h2></div>
+<div class="term" data-k="in">
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo systemctl daemon-reload</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo systemctl enable --now impose-folder@a4-nup</span></p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">systemd-analyze verify impose-folder@a4-nup.service</span></p>
+<p class="c" data-k="show" data-adv="0.5"># should print nothing about the unit</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">journalctl -fu impose-folder@a4-nup</span></p>
+<p class="out" data-k="show" data-adv="0.6">book.pdf: done (0)</p>
+</div>
+<div class="row">
+<div class="card" data-k="in"><p class="k">EACH NEXT FOLDER</p><p class="t">Steps 6 to 8, then one <span class="mono">enable --now impose-folder@NAME</span>.</p></div>
+<div class="card" data-k="in"><p class="k">RESTARTS</p><p class="t">On exit 1, when the event source dies. Not on 2, a refusal that a restart cannot fix.</p></div>
+<div class="card" data-k="in"><p class="k">STOPS CLEANLY</p><p class="t">Exit 143 counts as success, so a stopped folder is not shown as failed.</p></div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 16 poll -->
+<section class="scene alt">
+<div class="head" data-k="in"><p class="eyebrow">Variant · an inbox on a network share</p><h2>A share needs one more line</h2></div>
+<div class="split" style="align-items:center">
+<div class="words" data-k="in"><p class="body">inotify does not hear a file another machine writes into an NFS or SMB share. So the folder looks instead.</p></div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.4"># in the folder’s policy.conf</p>
+<p data-k="type"><span class="tx">POLL=2</span></p>
+</div>
+</div>
+<div class="steps">
+<div class="step" data-k="in" data-adv="1.0"><p class="k">0 s</p><p class="t">the last byte is written</p></div>
+<div class="step" data-k="in" data-adv="1.0"><p class="k">2 s</p><p class="t">look: size and time unchanged</p></div>
+<div class="step" data-k="in" data-adv="1.0"><p class="k">4 s</p><p class="t">look: unchanged</p></div>
+<div class="step on" data-k="in" data-adv="0.8"><p class="k">6 s</p><p class="t"><b>look: unchanged three times running, so it is taken</b></p></div>
+</div>
+<p class="note" data-k="in">A folder with <span class="mono">POLL</span> needs no inotify-tools. Make sure the share is mounted before the service starts; the unit’s <span class="mono">RequiresMountsFor=</span> waits for it when the mount is in <span class="mono">/etc/fstab</span>.</p>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 17 once -->
+<section class="scene alt">
+<div class="head" data-k="in"><p class="eyebrow">Variant · a folder emptied by a timer</p><h2>No service: --once from cron</h2></div>
+<div class="term" data-k="in">
+<p class="c" data-k="show" data-adv="0.5"># crontab -e, as the folder’s user: every night at two</p>
+<p class="hot" data-k="type"><span class="tx">PATH=/opt/impose/.venv/bin:/usr/local/bin:/usr/bin:/bin</span></p>
+<p data-k="type"><span class="tx">0 2 * * * /usr/local/libexec/impose-watch --once /srv/impose/a4-nup</span></p>
+</div>
+<p class="note" data-k="in">Keep the PATH line. cron gives a job <span class="mono">/usr/bin:/bin</span>, and with only that the run is refused: <span class="mono">impose: command not found</span>.</p>
+<div class="status">
+<div class="card" data-k="in"><p class="big">0</p><p class="t">everything filed; nothing went to failed/</p></div>
+<div class="card" data-k="in"><p class="big">1</p><p class="t">something went to failed/</p></div>
+<div class="card" data-k="in"><p class="big">2</p><p class="t">refused to start: a service holds the folder, or impose was not found</p></div>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 18 trouble -->
+<section class="scene" data-hold="9">
+<div class="head" data-k="in"><p class="eyebrow">When it goes wrong</p><h2>What you see, and what to do</h2></div>
+<table class="small">
+<tr data-k="in" data-adv="0.15"><th style="width:50%">You see</th><th>Do this</th></tr>
+<tr data-k="in" data-adv="0.15"><td class="mono">No matching distribution found for pikepdf&gt;=10</td><td>Python is older than 3.10: make the venv with a newer one</td></tr>
+<tr data-k="in" data-adv="0.15"><td class="mono">pip install impose-pdf finds nothing</td><td>It is not on PyPI: install from the tag, step 2</td></tr>
+<tr data-k="in" data-adv="0.15"><td>Works by hand; as a service, refused or exit 127</td><td>Put impose’s directory in the unit’s Environment=PATH=</td></tr>
+<tr data-k="in" data-adv="0.15"><td class="mono">there is no inotifywait on the PATH</td><td>apt install inotify-tools, or POLL for a share</td></tr>
+<tr data-k="in" data-adv="0.15"><td class="mono">… is already being watched by pid N</td><td>Another watcher or --once run holds the folder</td></tr>
+<tr data-k="in" data-adv="0.15"><td>Every file failed (4) with a permission error</td><td>Add OUT or PROOF to ReadWritePaths in the unit</td></tr>
+<tr data-k="in" data-adv="0.15"><td>Files sit in in/ on a share, untouched</td><td>Set POLL=2 in the policy</td></tr>
+<tr data-k="in" data-adv="0.15"><td class="mono">Operation not permitted, or a core dump</td><td>Comment out MemoryDenyWriteExecute and SystemCallFilter</td></tr>
+</table>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<!-- 19 next -->
+<section class="scene dark" data-hold="6">
+<div class="head" data-k="in"><p class="eyebrow">Installed</p><h2>Now keep it running</h2></div>
+<div class="row">
+<div class="card" data-k="in" style="background:#0D161E; border-color:#2C3B48"><p class="k" style="color:#E8A33D">RUNNING.md</p><h3 style="color:#F4F1EA">Day to day</h3><p class="t" style="color:#BFD0D8">The morning check, emptying done/ and rejected/, and being told when a file fails.</p></div>
+<div class="card" data-k="in" style="background:#0D161E; border-color:#2C3B48"><p class="k" style="color:#E8A33D">RUNNING.md</p><h3 style="color:#F4F1EA">A hardened inbox</h3><p class="t" style="color:#BFD0D8">A user of its own, memory and task ceilings, a TIMEOUT: for files from outside the shop.</p></div>
+<div class="card" data-k="in" style="background:#0D161E; border-color:#2C3B48"><p class="k" style="color:#E8A33D">INSTALL.md</p><h3 style="color:#F4F1EA">This, as text</h3><p class="t" style="color:#BFD0D8">Every step in this film, to copy from, with the failures on the way.</p></div>
+</div>
+<div class="term" data-k="in" style="margin-top:16px">
+<p class="c" data-k="show" data-adv="0.4"># the whole of the second folder</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo mkdir -p /srv/impose/a6-saddle &amp;&amp; sudo chown impose:impose /srv/impose/a6-saddle</span></p>
+<p class="c" data-k="show" data-adv="0.5"># first start writes policy.conf; fill it in, try it by hand, then:</p>
+<p data-k="type"><span class="hot">$</span> <span class="tx">sudo systemctl enable --now impose-folder@a6-saddle</span></p>
+</div>
+<div class="foot"><p>Installing impose on Linux</p></div>
+</section>
+
+<div id="bar"></div>
+</div>
+
+<script>
+const CPS = 34;            // typing speed, characters per second
+const FADE = 0.45;         // scene fade in and out
+const scenes = [...document.querySelectorAll('.scene')];
+const clamp = x => Math.max(0, Math.min(1, x));
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+const easeInOut = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+function plan() {
+  let T = 0;
+  for (const sc of scenes) {
+    sc.style.visibility = 'visible';
+    const items = [...sc.querySelectorAll('[data-k]')];
+    let cur = 0.5, end = 0.5;
+    const later = [];
+    for (const el of items) {
+      const k = el.dataset.k;
+      let dur = 0, adv = 0;
+      if (k === 'type') {
+        el._tx = el.querySelector('.tx'); el._full = el._tx.textContent;
+        dur = el._full.length / CPS; adv = dur + +(el.dataset.adv ?? 0.45);
+      } else if (k === 'in') { dur = 0.55; adv = +(el.dataset.adv ?? 0.3); }
+      else if (k === 'show') { dur = 0; adv = +(el.dataset.adv ?? 0.12); }
+      else if (k === 'chip') { dur = 3.6; adv = 3.8; }
+      el._dur = dur;
+      if (el.dataset.after) { later.push(el); continue; }
+      el._start = cur; cur += adv;
+      end = Math.max(end, el._start + dur, cur);
+    }
+    for (const el of later) {
+      const ref = document.getElementById(el.dataset.after);
+      el._start = ref._start + ref._dur + 0.2;
+      end = Math.max(end, el._start + el._dur);
+    }
+    const words = sc.innerText.split(/\s+/).filter(Boolean).length;
+    const hold = sc.dataset.hold ? +sc.dataset.hold : Math.min(8, Math.max(3.5, words * 0.075));
+    sc._items = items; sc._t0 = T; sc._dur = end + hold; T += sc._dur;
+    sc.style.visibility = 'hidden';
+  }
+  return T;
+}
+
+function chip(el, p) {
+  // seconds, dx, dy: in/ -> work/ -> done/
+  const kf = [[0, -1300, 93], [1.0, -1300, 93], [1.7, -740, 93], [2.5, -740, 93], [3.6, 0, 0]];
+  if (p < 0) { el.style.opacity = 0; return; }
+  el.style.opacity = clamp(p / 0.3);
+  let x = 0, y = 0;
+  if (p >= kf[kf.length - 1][0]) { x = 0; y = 0; }
+  else for (let i = 0; i < kf.length - 1; i++) {
+    const [t0, x0, y0] = kf[i], [t1, x1, y1] = kf[i + 1];
+    if (p >= t0 && p < t1) { const e = easeInOut((p - t0) / (t1 - t0)); x = x0 + (x1 - x0) * e; y = y0 + (y1 - y0) * e; break; }
+  }
+  el.style.transform = `translate(${x}px, ${y}px)`;
+  const work = document.getElementById('workbox');
+  work.style.borderColor = (p > 1.6 && p < 2.6) ? '#E8A33D' : '';
+  work.style.boxShadow = (p > 1.6 && p < 2.6) ? '0 0 0 6px rgba(232,163,61,0.25)' : '';
+}
+
+window.render = function (t) {
+  for (const sc of scenes) {
+    const lt = t - sc._t0;
+    if (lt < 0 || lt >= sc._dur) { sc.style.visibility = 'hidden'; continue; }
+    sc.style.visibility = 'visible';
+    sc.style.opacity = Math.min(clamp(lt / FADE), clamp((sc._dur - lt) / FADE));
+    for (const el of sc._items) {
+      const p = lt - el._start;
+      switch (el.dataset.k) {
+        case 'in': { const x = easeOut(clamp(p / el._dur)); el.style.opacity = x; el.style.transform = `translateY(${(1 - x) * 28}px)`; break; }
+        case 'show': el.style.visibility = p >= 0 ? 'visible' : 'hidden'; break;
+        case 'type': {
+          if (p < 0) { el.style.visibility = 'hidden'; el.classList.remove('cursor'); break; }
+          el.style.visibility = 'visible';
+          const n = Math.min(el._full.length, Math.floor(p * CPS));
+          el._tx.textContent = el._full.slice(0, n);
+          el.classList.toggle('cursor', p < el._dur + 0.4);
+          break;
+        }
+        case 'chip': chip(el, p); break;
+      }
+    }
+  }
+  document.getElementById('bar').style.width = (100 * t / window.TOTAL) + '%';
+};
+
+window.ready = document.fonts.ready.then(() => { window.TOTAL = plan(); render(0); return window.TOTAL; });
+</script>
+</body>
+</html>

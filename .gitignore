@@ -12,3 +12,6 @@ venv/
 *.swp
 .idea/
 .vscode/
+
+# The install films' layout checks: media/README.md
+media/source/stills/
